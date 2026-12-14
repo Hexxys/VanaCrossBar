@@ -11,19 +11,36 @@ Upon initial login, you can type **/tc** to open a configuration window and conf
 To open the binding interface, simply hold both combo keys and both palette swap keys until a small imgui window pops up.  The default configuration for any controller will have these as L1+L2+R1+R2.  Afterward, you can press any macro combination to create a macro for it.  The macro interface itself requires mouse and keyboard for full customization, but has basic controller support.  To use it with a controller, you can navigate between Scope, Action Type, and Action with dpad up/down.  You can change any of these with dpad left/right, and holding the button down will cycle more rapidly.  Pressing your gamepad's confirm button will bind the macro, and your cancel button will return you to the binding interface to select a different macro.  The top button in your 4 button grouping swaps tabs, but controller cannot modify any settings in the appearance tab directly.
 
 ## Macro Combinations
-tCrossBar supports both trigger-hold combinations and a configurable number of multi-tap trigger layers, each with up to 8 macro buttons. The combo keys can be bound to other buttons, but for simplicity's sake I will refer to them as L2 and R2, which are the default configuration. The combos are as follows:<br>
+tCrossBar supports both trigger-hold combinations and a configurable number of multi-tap trigger layers, each with up to 8 macro buttons. The combo keys can be bound to other buttons, but for simplicity's sake this section refers to them as **L2** (`LT`) and **R2** (`RT`), which are the default configuration.
 
-1. L2 held down (`LT`)
-2. R2 held down (`RT`)
-3. L2 and R2 held down, with L2 pressed first (`LTRT`)
-4. L2 and R2 held down, with R2 pressed first (`RTLT` — only activates if 'Combo Priority' is checked on the configuration menu)
-5. L2 tapped `N` times and held on the `N`th tap (`LT2`, `LT3`, `LT4`, ... up to `Max Tap Layers` in the Behavior tab)
-6. R2 tapped `N` times and held on the `N`th tap (`RT2`, `RT3`, `RT4`, ... up to `Max Tap Layers` in the Behavior tab)
-<br><br>
+### Supported Combinations
+1. **L2 held down** (`LT`)
+2. **R2 held down** (`RT`)
+3. **L2 and R2 held down, L2 pressed first** (`LTRT`)
+4. **L2 and R2 held down, R2 pressed first** (`RTLT` — only activates if **Combo Priority** is enabled under `/tc` → **Behavior**)
+5. **L2 tapped `N` times and held on the `N`th tap** (`LT2`, `LT3`, `LT4`, … up to **Max Tap Layers**)
+6. **R2 tapped `N` times and held on the `N`th tap** (`RT2`, `RT3`, `RT4`, … up to **Max Tap Layers**)
 
-Setting **Max Tap Layers** to `1` disables multi-tap (single hold only), `2` enables double-tap (`LT2`/`RT2`), `3` adds triple-tap (`LT3`/`RT3`), and so on. Tapping beyond the configured limit clamps to the highest enabled layer. Each consecutive tap must occur within the configured **Multi-Tap Timer** window.
+For each combination, you have up to 8 macro keys (your D-pad directions and face buttons by default, configurable under `/tc` → **Binding**). To activate a macro—or select a slot while in Bind Mode—execute the combination and press the desired macro button.
 
-For each combo, you have up to 8 macro keys, which are your face buttons and dpad directions by default, but can be configured. To activate a macro (or select it while in binding interface), simply execute the combo then press the button you'd like to activate.
+### Multi-Tap Configuration & Behavior
+* **Max Tap Layers** (`/tc` → **Behavior** → **Combo Behavior**, range `1`–`99`):
+  * `1` disables multi-tap (single hold only).
+  * `2` enables double-tap (`LT2`/`RT2`, matching the classic 6-combo setup).
+  * `3` adds triple-tap (`LT3`/`RT3`), `4` adds 4x tap (`LT4`/`RT4`), and so on.
+  * Tapping beyond **Max Tap Layers** clamps to the highest enabled layer rather than wrapping.
+  * Changes apply immediately (higher-layer display groups are created on demand) without needing to re-apply your layout. Lowering **Max Tap Layers** does not delete bindings saved on higher layers; raising it again restores access to them.
+* **Multi-Tap Timer** (`/tc` → **Controller**, `0.10s`–`1.50s`, default `0.40s`):
+  * Controls the maximum time allowed between consecutive taps of the same trigger to advance to the next layer.
+* **Layer Indicator** (`/tc` → **Components** → **Layer Indicator**, enabled by default):
+  * Displays the active layer prefix (e.g. `LT2`, `LT3`, `RT4`) on the Single Display whenever you hold tap layer `2+` or are in Bind Mode.
+  * If **Palette(Single)** is also enabled and your job has multiple palettes, both are shown together (e.g. `Base (1/2) [LT3]`).
+  * While Bind Mode is waiting for you to pick a slot, its ImGui window also displays `Active Layer: <Name> [<Prefix>]` as you hold a combination.
+* **Gesture Isolation**:
+  * Activating a macro, swapping palettes, pressing the opposite trigger, or entering `LTRT`/`RTLT` resets the tap chain so your next trigger press starts cleanly at layer 1 (`LT`/`RT`), while keeping your currently held layer active until you release the trigger.
+  * Palette cycling (`L2+L1` / `R2+R1`) remains scoped to single-hold `LT` and `RT`.
+* **Binding Keys & Compatibility**:
+  * Bindings are stored using `<PREFIX>:<1-8>` keys (e.g. `LT:1`, `RT:7`, `LTRT:4`, `RTLT:2`, `LT2:3`, `LT3:5`, `RT4:8`), remaining fully compatible with existing binding files. Existing settings files without `MaxTapLayers` migrate automatically from `EnableDoubleTap` (and legacy `EnableTripleTap` if present).
 
 ## Binding Scope
 Most of the options in the binding menu are self-explanatory, but scope may need a little further explanation.  When building your active macro set, tCrossBar will first look at your current palette and fill all squares it contains.  Then, if you have any empty squares, tCrossBar will look at your job bindings and fill them as able.  Finally, it will look at your global bindings and fill as able.  So, if you bind something to global, that slot will show up on all jobs and palettes until you override it with a job-specific or palette-specific macro.  If you bind something to job, it will show up on all palettes for that job until you override it with a palette-specific macro.
