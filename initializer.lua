@@ -73,7 +73,8 @@ local defaultSettings = T{
 gSettings = settings.load(defaultSettings);
 
 local function UpdateSettings()
-    local version = tonumber(addon.version);
+    -- The multi-tap fork still uses the upstream 2.21 settings schema.
+    local version = 2.21;
     local changed = false;
     if (gSettings.Version ~= version) then
         if (gSettings.SwapToSingleDisplay ~= nil) then

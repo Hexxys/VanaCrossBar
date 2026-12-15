@@ -1,0 +1,132 @@
+-- Run from the repository root with luajit tests/multitap.lua.
+-- Substitute only the host, rendering primitives, and macro execution.
+local now, created, destroyed = 0, 0, 0;
+local activated, selected;
+local function noop() end
+os.clock = function() return now; end
+ashita = { memory = { find = function() return 0; end } };
+T = function(t) return setmetatable(t, { __index = { append = table.insert } }); end
+package.loaded.imgui = {};
+package.loaded.d3d8 = { D3DCOLOR_ARGB = noop };
+package.loaded.ffi = { new = function() return {}; end };
+package.loaded['gdifonts.include'] = { create_object = function() return {}; end };
+local Element = {};
+function Element:New(alias)
+    created = created + 1;
+    return setmetatable({ alias = alias }, { __index = self });
+end
+function Element:UpdateBinding(binding) self.binding = binding; end
+function Element:SetPosition(pos) self.x = pos[1] + self.OffsetX; end
+function Element:HitTest(x) return self.x == x; end
+function Element:Activate() activated = self.alias; end
+function Element:Destroy() destroyed = destroyed + 1; end
+Element.RenderIcon, Element.RenderText = noop, noop;
+package.loaded.element = Element;
+
+local combos = require('combos');
+local aliases = {};
+for state = 1, combos.GetStateCount(99) do
+    for i = 1, 8 do
+        local alias = combos.GetButtonAlias(state, i);
+        assert(alias and not aliases[alias]);
+        aliases[alias] = true;
+    end
+end
+assert(aliases['RT99:8'] and aliases['LT99:1'] and aliases['RTLT:4']);
+
+gSettings = {
+    SinglePosition = { 0, 0 }, DoublePosition = { 0, 0 }, ClickToActivate = true,
+    MaxTapLayers = 99, TapTimer = 0.4, EnablePriority = true,
+    Controls = { test = { ComboLeft = 'L', ComboRight = 'R', Macro1 = 'A', NextPalette = 'N' } },
+};
+gBindings = { GetFormattedBindings = function() return {}; end, NextPalette = noop };
+gBindingGUI = {
+    GetActive = function() return false; end,
+    Show = function(_, state, index) selected = combos.GetButtonAlias(state, index); end,
+};
+gController = require('controller');
+gController.Layout = { Name = 'test' };
+gSingleDisplay = require('singledisplay');
+gDoubleDisplay = require('doubledisplay');
+local single, double = gSingleDisplay, gDoubleDisplay;
+local layout = { Elements = {}, Palette = {}, FixedObjects = {}, Panel = { Width = 20, Height = 10 } };
+for i = 1, 16 do layout.Elements[i] = { OffsetX = i, OffsetY = 0 }; end
+single.Sprite = { Begin = noop, End = noop };
+single:Initialize(layout);
+assert(created == 32);
+single:UpdateBindings({ ['RT99:8'] = 'first' });
+local last = single:GetElementByMacro(200, 8);
+assert(created == 40 and last.binding == 'first');
+single:UpdateBindings({ ['RT99:8'] = 'second' });
+assert(single:GetElementByMacro(200, 8) == last and last.binding == 'second' and created == 40);
+double.Sprite = {};
+double:Initialize(layout);
+
+local function press(button, state)
+    assert(gController:Trigger(button, true));
+    assert(gController:GetMacroState() == state, button .. ' expected state ' .. state);
+end
+local function release(button)
+    assert(gController:Trigger(button, false));
+end
+local function tap(button, state)
+    press(button, state);
+    release(button);
+end
+local function click(display, x)
+    local event = { x = x, y = 1, message = 513 };
+    display:HandleMouse(event);
+    assert(event.blocked);
+end
+
+gSettings.MaxTapLayers = 3;
+tap('L', 1);
+tap('L', 5);
+tap('L', 7);
+press('L', 7);
+press('A', 7);
+assert(activated == 'LT3:1');
+release('L');
+tap('L', 1);
+press('L', 5);
+single:Render(5);
+click(single, 3);
+assert(activated == 'LT2:3' and gController:GetMacroState() == 5);
+release('L');
+tap('L', 1);
+click(double, 10);
+assert(activated == 'RT:2');
+tap('L', 1);
+tap('R', 2);
+tap('R', 6);
+press('R', 8);
+gController.BindMenuState.Active = true;
+press('A', 8);
+assert(selected == 'RT3:1' and activated == 'RT:2');
+gController.BindMenuState.Active = false;
+release('R');
+press('R', 2);
+press('N', 2);
+release('R');
+tap('R', 2);
+now = now + gSettings.TapTimer;
+press('R', 2);
+press('L', 4);
+release('R');
+assert(gController:GetMacroState() == 1);
+release('L');
+press('L', 1);
+press('R', 3);
+release('L');
+release('R');
+gSettings.EnablePriority = false;
+press('R', 2);
+press('L', 3);
+release('L');
+release('R');
+gSettings.MaxTapLayers = 1;
+tap('R', 2);
+tap('R', 2);
+single:Destroy();
+assert(destroyed == created - 16); -- Double display owns the remaining elements.
+print('Multi-tap regression tests passed.');
