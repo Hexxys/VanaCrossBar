@@ -99,6 +99,7 @@ ashita.events.register('d3d_present', 'd3d_present_cb', function ()
     gBindingGUI:Render();
 
     renderTarget = nil;
+    gSingleDisplay.LastRenderState = nil;
     if (gConfigGUI.ForceDisplay) then
         gConfigGUI.ForceDisplay:Render(1);
         renderTarget = gConfigGUI.ForceDisplay;
@@ -115,22 +116,20 @@ ashita.events.register('d3d_present', 'd3d_present_cb', function ()
         return;
     end
     
-    renderTarget = gSingleDisplay;
     local macroState = gController:GetMacroState();
+    local halfDouble = false;
     if (macroState == 0) then
-        if (gSettings.ShowDoubleDisplay) then
-            renderTarget = gDoubleDisplay;
-        end
-    elseif (macroState < 3) then
-        if (gSettings.LTRTMode == 'FullDouble') then
-            renderTarget = gDoubleDisplay;
-        elseif (gSettings.LTRTMode == 'HalfDouble') then
-            gDoubleDisplay:Render(macroState, true);
+        if (not gSettings.ShowDoubleDisplay) then
             return;
         end
+        renderTarget = gDoubleDisplay;
+    elseif (macroState < 3) and (gSettings.LTRTMode == 'FullDouble' or gSettings.LTRTMode == 'HalfDouble') then
+        renderTarget = gDoubleDisplay;
+        halfDouble = (gSettings.LTRTMode == 'HalfDouble');
+    else
+        renderTarget = gSingleDisplay;
     end
-
-    renderTarget:Render(macroState);
+    renderTarget:Render(macroState, halfDouble);
 end);
 
 local mouseDown;

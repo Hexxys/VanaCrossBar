@@ -15,6 +15,7 @@ function SingleDisplay:Destroy()
         end
     end
     self.Layout = nil;
+    self.LastRenderState = nil;
     self.ElementGroups = T{};
     self.CurrentBindings = nil;
     self.Valid = false;
@@ -57,8 +58,8 @@ function SingleDisplay:Initialize(layout)
     self.ElementGroups = T{};
     self.CurrentBindings = nil;
 
-    local groupCount = Combos.GetStateCount();
-    for group = 1,groupCount do
+    -- Only the four base combinations are eager. EnsureGroup builds tap layers on first use.
+    for group = 1,Combos.GetStateCount(1) do
         self:CreateGroup(group);
     end
 
@@ -100,8 +101,10 @@ function SingleDisplay:Activate(macroState, macroIndex)
 
     local element = self:GetElementByMacro(macroState, macroIndex);
     if element then
+        gController:ResetTapChains();
         element:Activate();
         gDoubleDisplay:SetActivationTimer(macroState, macroIndex);
+        return true;
     end
 end
 
@@ -110,6 +113,7 @@ local vec_font_scale = ffi.new('D3DXVECTOR2', { 1.0, 1.0, });
 local vec_position = ffi.new('D3DXVECTOR2', { 0, 0, });
 function SingleDisplay:Render(macroState)
     if (self.Valid == false) or (macroState == 0) then
+        self.LastRenderState = nil;
         return;
     end
     self.LastRenderState = macroState;
@@ -225,16 +229,9 @@ function SingleDisplay:HandleMouse(e)
     end
 
     if (e.message == 513) and (gSettings.ClickToActivate) then
-        local hit, element = self:HitTest(e.x, e.y);
-        if element ~= nil then
-            local group = self.ElementGroups[self.LastRenderState];
-            if group ~= nil then
-                element = group[element];
-                if element then
-                    element:Activate();
-                    e.blocked = true;
-                end
-            end
+        local _, index = self:HitTest(e.x, e.y);
+        if index and self:Activate(self.LastRenderState, index) then
+            e.blocked = true;
         end
     end
 end
@@ -257,8 +254,8 @@ function SingleDisplay:HitTest(x, y)
         return false;
     end
 
-    local selectedElement = 0;
-    local group = self.ElementGroups[1];
+    local selectedElement;
+    local group = self.ElementGroups[self.LastRenderState];
     if group then
         for index,element in ipairs(group) do
             if (element:HitTest(x, y)) then

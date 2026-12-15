@@ -21,9 +21,9 @@
 
 addon.name      = 'tCrossBar';
 addon.author    = 'Thorny';
-addon.version   = '2.21';
+addon.version   = '2.21.1';
 addon.desc      = 'Creates a controller scheme for activating macros, and provides visual aids for your macroed abilities.';
-addon.link      = 'https://ashitaxi.com/';
+addon.link      = 'https://github.com/Hexxys/tCrossBar';
 
 require('common');
 local jit = require('jit');
