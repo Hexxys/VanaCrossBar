@@ -113,6 +113,7 @@ local vec_font_scale = ffi.new('D3DXVECTOR2', { 1.0, 1.0, });
 local vec_position = ffi.new('D3DXVECTOR2', { 0, 0, });
 function SingleDisplay:Render(macroState)
     if (self.Valid == false) or (macroState == 0) then
+        self.LastRenderState = nil;
         return;
     end
     self.LastRenderState = macroState;

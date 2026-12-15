@@ -16,6 +16,7 @@ function DoubleDisplay:Initialize(layout)
     self.Layout = layout;
     self.PaletteDisplay = nil;
     self.Elements = T{};
+    self.FirstVisible, self.LastVisible = 1, 16;
 
     local position = gSettings.DoublePosition;
     for group = 0,1 do
@@ -81,20 +82,11 @@ function DoubleDisplay:Render(macroState, forceSingle)
         end
     end
 
-    local renderElements = T{};
-    if (macroState == 1) or (not forceSingle) then
-        for i = 1,8 do
-            renderElements:append(self.Elements[i]);
-        end
-    end
-    if (macroState == 2) or (not forceSingle) then
-        for i = 9,16 do
-            renderElements:append(self.Elements[i]);
-        end  
-    end
-
-    for _,element in ipairs(renderElements) do
-        element:RenderIcon(sprite);
+    -- Use the same slot range for drawing and hit testing in HalfDouble mode.
+    self.FirstVisible = (forceSingle and macroState == 2) and 9 or 1;
+    self.LastVisible = (forceSingle and macroState == 1) and 8 or 16;
+    for i = self.FirstVisible, self.LastVisible do
+        self.Elements[i]:RenderIcon(sprite);
     end
 
     local showPalette = gSettings.ShowPalette;
@@ -121,8 +113,8 @@ function DoubleDisplay:Render(macroState, forceSingle)
         end
     end
     
-    for _,element in ipairs(renderElements) do
-        element:RenderText(sprite);
+    for i = self.FirstVisible, self.LastVisible do
+        self.Elements[i]:RenderText(sprite);
     end
 
     if (self.AllowDrag) then
@@ -207,9 +199,9 @@ function DoubleDisplay:HitTest(x, y)
         return false;
     end
 
-    local selectedElement = 0;
-    for index,element in ipairs(self.Elements) do
-        if (element:HitTest(x, y)) then
+    local selectedElement;
+    for index = self.FirstVisible, self.LastVisible do
+        if (self.Elements[index]:HitTest(x, y)) then
             selectedElement = index;
         end
     end

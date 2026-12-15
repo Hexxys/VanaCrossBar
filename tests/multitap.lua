@@ -59,7 +59,7 @@ local last = single:GetElementByMacro(200, 8);
 assert(created == 40 and last.binding == 'first');
 single:UpdateBindings({ ['RT99:8'] = 'second' });
 assert(single:GetElementByMacro(200, 8) == last and last.binding == 'second' and created == 40);
-double.Sprite = {};
+double.Sprite = { Begin = noop, End = noop };
 double:Initialize(layout);
 
 local function press(button, state)
@@ -127,6 +127,59 @@ release('R');
 gSettings.MaxTapLayers = 1;
 tap('R', 2);
 tap('R', 2);
+
+-- Exercise mouse routing through the actual frame and mouse callbacks.
+local events = {};
+ashita.events = { register = function(name, _, fn) events[name] = fn; end };
+package.loaded['state.player'] = { UpdateBLUSpells = noop };
+gConfigGUI = { Render = noop };
+gBindingGUI.Render = noop;
+require('callbacks');
+local function checkClick(x, expected)
+    activated = nil;
+    local down = { x = x, y = 1, message = 513 };
+    local up = { x = x, y = 1, message = 514 };
+    events.mouse(down);
+    events.mouse(up);
+    assert(activated == expected, 'Unexpected activation: ' .. tostring(activated));
+    assert((down.blocked == true) == (expected ~= nil));
+    assert((up.blocked == true) == (expected ~= nil));
+end
+
+gSettings.ShowDoubleDisplay = false;
+gSettings.LTRTMode = 'Single';
+press('L', 1);
+events.d3d_present();
+checkClick(3, 'LT:3');
+checkClick(19, nil);
+release('L');
+events.d3d_present();
+checkClick(3, nil);
+assert(single.LastRenderState == nil);
+
+gSettings.ShowDoubleDisplay = true;
+events.d3d_present();
+checkClick(19, nil);
+checkClick(10, 'RT:2');
+gSettings.LTRTMode = 'HalfDouble';
+press('L', 1);
+events.d3d_present();
+checkClick(3, 'LT:3');
+checkClick(10, nil);
+release('L');
+press('R', 2);
+events.d3d_present();
+checkClick(3, nil);
+checkClick(10, 'RT:2');
+gSettings.LTRTMode = 'FullDouble';
+events.d3d_present();
+checkClick(3, 'LT:3');
+checkClick(10, 'RT:2');
+release('R');
+single:Render(1);
+single:Render(0);
+assert(single.LastRenderState == nil);
+
 single:Destroy();
 assert(destroyed == created - 16); -- Double display owns the remaining elements.
 print('Multi-tap regression tests passed.');
