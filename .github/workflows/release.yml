@@ -26,11 +26,17 @@ jobs:
           mkdir -p "dist/addons/${REPO_NAME}"
           
           rsync -a --delete \
-            --exclude ".git/" \
+            --exclude ".git" \
             --exclude ".github/" \
             --exclude "tests/" \
             --exclude "dist/" \
             ./ "dist/addons/${REPO_NAME}/"
+
+          # Submodules use a .git file instead of a directory.
+          if find "dist/addons/${REPO_NAME}" -name .git -print -quit | grep -q .; then
+            echo "::error::Git metadata found in the staged addon"
+            exit 1
+          fi
 
           echo "Staged contents:"
           ls -la "dist/addons/${REPO_NAME}"

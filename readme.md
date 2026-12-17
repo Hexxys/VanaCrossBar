@@ -16,7 +16,11 @@ Choose **Ability**, **Item**, **Spell**, **Trust** or **Weaponskill**. The edito
 The full list comes from the installed client. It includes usable items and enchanted equipment, and may include actions unavailable on your server. Normal game requirements still apply. Changing action type or reopening the editor restores the default filter. The current binding remains editable even if you change jobs or no longer have the item.
 
 ### Equip first
-Select an equippable **Item** and check **Equip first**. For example, press once to equip a Warp Cudgel in the main slot. After the equip delay, press again to use it. If already equipped in any compatible slot, the first press runs your saved macro immediately. Otherwise the addon requests the first compatible slot, preferring main, ear1 or ring1 where applicable. If the swap fails or you change gear, the next press retries the equip. There is no timed follow-up or automatic gear restoration.
+Select an equippable **Item** and check **Equip first**. For example, press once to equip a Warp Cudgel in the main slot. After the equip delay, press again to use it. If a ready copy is already equipped, the first press runs your saved macro immediately. There is no timed follow-up or automatic gear restoration.
+
+For charged equipment, the button checks individual copies in inventory and Mog Wardrobes. If the worn copy is depleted or cooling down, pressing the button equips a ready spare with the most charges. A swap replaces the matching item in its current slot when possible. Otherwise it uses the first compatible slot, preferring main, ear1 or ring1. Pressing during the equip delay leaves the new copy in place. When every charged copy is cooling down, your gear stays put and the button reports the shortest remaining cooldown.
+
+Enable **Cost** to see the selected copy's remaining charges. Unlimited charges have no count. **Recast** shows the cooldown or equip delay. An unequipped spare with no cooldown still needs to be equipped before use. These changes apply to **Equip first** bindings automatically.
 
 ## Macro Combinations
 tCrossBar supports both trigger-hold combinations and a configurable number of multi-tap trigger layers, each with up to 8 macro buttons. The combo keys can be bound to other buttons, but for simplicity's sake this section refers to them as **L2** (`LT`) and **R2** (`RT`), which are the default configuration.

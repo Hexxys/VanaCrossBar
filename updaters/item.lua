@@ -1,14 +1,7 @@
 local Updater = {};
 
 local inventory   = require('state.inventory');
-local vanaOffset  = 0x3C307D70;
-local timePointer = ashita.memory.find('FFXiMain.dll', 0, '8B0D????????8B410C8B49108D04808D04808D04808D04C1C3', 2, 0);
-
-local function GetTimeUTC()
-    local ptr = ashita.memory.read_uint32(timePointer);
-    ptr = ashita.memory.read_uint32(ptr);
-    return ashita.memory.read_uint32(ptr + 0x0C);
-end
+local enchanted = require('enchanted');
 
 --Item timer is in full seconds not frames.
 local function RecastToString(timer)
@@ -50,11 +43,12 @@ local function GetEquipmentRecast(itemResource)
     local itemData = inventory:GetItemData(itemResource.Id);
     local lowestRecast = -1;
     if (itemData ~= nil) then
-        local currentTime = GetTimeUTC();
+        local currentTime = enchanted.Now();
+        if not currentTime then return 0, nil; end
         for _,itemEntry in ipairs(itemData.Locations) do
             if (containers:contains(itemEntry.Container)) then
                 local item = inventory:GetItemTable(itemEntry.Container, itemEntry.Index);
-                local useTime = (struct.unpack('L', item.Extra, 5) + vanaOffset) - currentTime;
+                local useTime = struct.unpack('L', item.Extra, 5) - currentTime;
                 if (useTime < 0) then
                     useTime = 0;
                 elseif (useTime == 0) then
@@ -63,7 +57,7 @@ local function GetEquipmentRecast(itemResource)
 
                 local equipTime;
                 if (item.Flags == 5) then
-                    equipTime = (struct.unpack('L', item.Extra, 9) + vanaOffset) - currentTime;
+                    equipTime = struct.unpack('L', item.Extra, 9) - currentTime;
                     if (equipTime < 0) then
                         equipTime = 0;
                     elseif (equipTime == 0) then
@@ -98,6 +92,10 @@ function Updater:Initialize(element, binding)
     self.State = element.State;
     self.Resource      = AshitaCore:GetResourceManager():GetItemById(binding.Id);
 
+    if binding.EquipFirst and enchanted.Supports(self.Resource) then
+        self.Copy = {};
+        return;
+    end
     if (bit.band(self.Resource.Flags, 0x800) ~= 0) then
         self.RecastFunction = GetEquipmentRecast:bind1(self.Resource);
     else
@@ -110,6 +108,19 @@ function Updater:Destroy()
 end
 
 function Updater:Tick()
+    if self.Copy then
+        local copy, reason = enchanted.Select(self.Resource, nil, nil, self.Copy);
+        local seconds = copy and math.max(copy.cooldown, copy.delay) or 0;
+        self.State.Available = copy ~= nil;
+        self.State.Ready = copy ~= nil and copy.worn and seconds == 0;
+        self.State.Cost = reason == 'empty' and '0' or '';
+        if copy and self.Resource.MaxCharges ~= 255 then
+            self.State.Cost = tostring(copy.charges);
+        end
+        self.State.Recast = RecastToString(seconds) or '';
+        self.State.Skillchain = nil;
+        return;
+    end
     local count, recastTimer = self.RecastFunction();
     
     self.State.Available = true;
