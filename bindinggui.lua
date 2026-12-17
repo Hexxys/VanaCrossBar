@@ -487,6 +487,12 @@ function exposed:Render()
                     imgui.ShowHelp('Determines how wide the binding will apply.  Job binds are used to fill empty slots in palette binds, then global binds are used to fill any remaining empty slots.');
                     ComboBox('Action Type', 'Type', state.SelectedIndex == 2 and activeHeader or header);
                     local kind = state.Combos.Type[state.Indices.Type];
+                    if (#state.Combos.Action > 0) then
+                        ComboBox('Action', 'Action', state.SelectedIndex == 3 and activeHeader or header);
+                    else
+                        imgui.TextColored(state.SelectedIndex == 3 and activeHeader or header, 'Action');
+                        imgui.Text('N/A');
+                    end
                     if not Setup[kind] then
                         if imgui.Checkbox('Show all', { state.ShowAll == true }) then
                             state.ShowAll = not state.ShowAll;
@@ -502,12 +508,6 @@ function exposed:Render()
                                 imgui.Text('Indexing items...');
                             end
                         end
-                    end
-                    if (#state.Combos.Action > 0) then
-                        ComboBox('Action', 'Action', state.SelectedIndex == 3 and activeHeader or header);
-                    else
-                        imgui.TextColored(state.SelectedIndex == 3 and activeHeader or header, 'Action');
-                        imgui.Text('N/A');
                     end
                     if kind == 'Item' and EquipFirst.Supports(GetBindResource()) then
                         if imgui.Checkbox('Equip first', { state.EquipFirst == true }) then
