@@ -60,6 +60,7 @@ local defaultSettings = T{
     DefaultSelectTarget = false,
     EnableDoubleTap = true,
     EnablePriority = true,
+    MaxComboLayers = 1,
     ShowDoubleDisplay = true,
     LTRTMode = 'FullDouble',
     SwapToSingleDisplay = false,

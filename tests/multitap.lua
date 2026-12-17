@@ -128,6 +128,60 @@ gSettings.MaxTapLayers = 1;
 tap('R', 2);
 tap('R', 2);
 
+-- Two-trigger taps have their own limit and require a full release.
+local function chord(first, second, expected)
+    press(first, first == 'L' and 1 or 2);
+    press(second, expected);
+end
+local function lift()
+    release('L');
+    release('R');
+end
+for layer = 2,99 do
+    for base = 3,4 do
+        local mode = combos.GetBothState(base, layer);
+        assert(combos.GetTapCount(mode) == layer);
+        local key = combos.GetButtonAlias(mode, 1);
+        assert(not aliases[key]);
+        aliases[key] = true;
+    end
+end
+gController:ResetTapChains();
+chord('R','L',3); lift();
+chord('R','L',3); lift();
+gSettings.MaxComboLayers = 2;
+chord('L','R',3); lift();
+chord('R','L',201); lift();
+chord('R','L',201);
+press('A',201);
+assert(activated == 'LTRT2:1');
+lift();
+gSettings.EnablePriority = true;
+chord('R','L',4); lift();
+chord('R','L',202);
+gController.BindMenuState.Active = true;
+press('A',202);
+assert(selected == 'RTLT2:1');
+gController.BindMenuState.Active = false;
+lift();
+chord('R','L',4);
+release('L'); press('L',4); lift();
+now = now + gSettings.TapTimer;
+chord('R','L',4); lift();
+chord('L','R',3); lift();
+tap('L',1);
+chord('L','R',3); lift();
+gSettings.MaxComboLayers = 3;
+chord('L','R',201); lift();
+chord('L','R',203);
+assert(combos.GetComboPrefix(203) == 'LTRT3');
+single:Render(203);
+click(single, 3);
+assert(activated == 'LTRT3:3');
+lift();
+chord('L','R',3); lift();
+gController:ResetTapChains();
+
 -- Exercise mouse routing through the actual frame and mouse callbacks.
 local events = {};
 ashita.events = { register = function(name, _, fn) events[name] = fn; end };

@@ -4,8 +4,8 @@ local d3d8_device = d3d8.get_device();
 local encoding = require('gdifonts.encoding');
 local ffi = require('ffi');
 local imgui = require('imgui');
-local inventory = require('state.inventory');
-local player = require('state.player');
+local Catalog = require('bindcatalog');
+local EquipFirst = require('equipfirst');
 local header = { 1.0, 0.75, 0.55, 1.0 };
 local activeHeader = { 0.5, 1.0, 0.5, 1.0 };
 local state = { IsOpen={ false } };
@@ -49,23 +49,46 @@ local function ComboBox(displayName, varName, color)
     local text = state.Combos[varName][state.Indices[varName]];
     if (text == nil) then text = 'N/A'; end
     if (imgui.BeginCombo(string.format('##%s', displayName), text, ImGuiComboFlags_None)) then
-        for index,entry in ipairs(state.Combos[varName]) do
-            local isSelected = (index == state.Indices[varName]);
-            if (imgui.Selectable(entry, isSelected)) then
-                if (not isSelected) then
-                    state.Indices[varName] = index;
-                    local updateFunction = Update[varName];
-                    if updateFunction then
-                        updateFunction(state.Combos[varName][index]);
+        local entries = state.Combos[varName];
+        local matches;
+        if varName == 'Action' then
+            imgui.SetNextItemWidth(-1);
+            imgui.InputTextWithHint('##FilterAction', 'Filter by name or ID', state.Search, 96, 0);
+            local query = state.Search[1]:lower();
+            if query ~= '' then
+                if state.LastQuery ~= query then
+                    state.LastQuery = query;
+                    state.Matches = {};
+                    local kind = state.Combos.Type[state.Indices.Type];
+                    local id = tonumber(query);
+                    for i,label in ipairs(entries) do
+                        if label:lower():find(query, 1, true)
+                            or (id and Catalog.Id(kind, state.ActionResources[i]) == id) then
+                            state.Matches[#state.Matches + 1] = i;
+                        end
                     end
                 end
+                matches = state.Matches;
             end
         end
+        local count = matches and #matches or #entries;
+        for row = 1,count do
+            local index = matches and matches[row] or row;
+            local isSelected = index == state.Indices[varName];
+            if imgui.Selectable(entries[index], isSelected) and not isSelected then
+                state.Indices[varName] = index;
+                if Update[varName] then Update[varName](entries[index]); end
+            end
+        end
+        if count == 0 then imgui.Text('No matches'); end
         imgui.EndCombo();
+    elseif varName == 'Action' then
+        state.Search[1] = '';
     end
 end
 
 local function AdvanceCombo(varName)
+    if #state.Combos[varName] == 0 then return; end
     local index = state.Indices[varName] + 1;
     if (index > #state.Combos[varName]) then
         index = 1;
@@ -78,8 +101,9 @@ local function AdvanceCombo(varName)
 end
 
 local function DecrementCombo(varName)
+    if #state.Combos[varName] == 0 then return; end
     local index = state.Indices[varName] - 1;
-    if (index == 0) then
+    if (index <= 0) then
         index = #state.Combos[varName];
     end
 
@@ -101,53 +125,6 @@ local function UpdateMacroImage()
     end
 end
 
-local blockedAbilities = T{
-    567, --Pet Commands
-    603, --Blood Pact: Rage
-    609, --Phantom Roll
-    636, --Quick Draw
-    684, --Blood Pact: Ward
-    694, --Sambas
-    695, --Waltzes
-    710, --Jigs
-    711, --Steps
-    712, --Flourishes I
-    725, --Flourishes II
-    735, --Stratagems
-    763, --Ready
-    775, --Flourishes III
-    869, --Rune Enchantment
-    891, --Ward
-    892, --Effusion
-};
-Setup.Ability = function(skipUpdate)
-    state.ActionResources = T{};
-    local resMgr = AshitaCore:GetResourceManager();
-
-    for i = 0x200,0x600 do
-        if (not blockedAbilities:contains(i)) then
-            local res = resMgr:GetAbilityById(i);
-            if (res) and (player:KnowsAbility(res.Id)) then
-                state.ActionResources:append(res);
-            end
-        end
-    end
-
-    table.sort(state.ActionResources, function(a,b)
-        return a.Name[1] < b.Name[1];
-    end);
-
-    state.Combos.Action = T{};
-    for _,res in ipairs(state.ActionResources) do
-        state.Combos.Action:append(encoding:ShiftJIS_To_UTF8(res.Name[1]));
-    end
-
-    state.Indices.Action = 1;
-    if not skipUpdate then
-        Update.Action(state.Combos.Action[1]);
-    end
-end
-
 Setup.Command = function(skipUpdate)
     state.Combos.Action = T{};
     state.Indices.Action = 0;
@@ -162,205 +139,33 @@ Setup.Empty = function()
     Update.Empty();
 end
 
-Setup.Item = function(skipUpdate)
-    state.ActionResources = T{};
-    
-    local resMgr = AshitaCore:GetResourceManager();
-    local bags = T{0, 3};
-    for _,bag in ipairs(bags) do
-        for i = 1,80 do
-            local item = inventory:GetItemTable(bag, i);
-            if (item ~= nil) then
-                local res = resMgr:GetItemById(item.Id);
-                if (res ~= nil) and (bit.band(res.Flags, 0x200) == 0x200) then
-                    if (not state.ActionResources:contains(res)) then
-                        state.ActionResources:append(res);
-                    end
-                end
-            end
-        end
-    end
-
-    bags = T{ 0, 8, 10, 11, 12, 13, 14, 15, 16 };
-    for _,bag in ipairs(bags) do
-        for i = 1,80 do
-            local item = inventory:GetItemTable(bag, i);
-            if (item ~= nil) then
-                local res = resMgr:GetItemById(item.Id);
-                if (res ~= nil) and (bit.band(res.Flags, 0x400) == 0x400) then
-                    if (not state.ActionResources:contains(res)) then
-                        state.ActionResources:append(res);
-                    end
-                end
-            end
-        end
-    end
-
-    table.sort(state.ActionResources, function(a,b)
-        return a.Name[1] < b.Name[1];
-    end);
-
-    state.Combos.Action = T{};
-    for index,res in ipairs(state.ActionResources) do
-        local prev = state.ActionResources[index - 1];
-        local next = state.ActionResources[index + 1];
-
-        --Show item id if multiple matching items..
-        local name = encoding:ShiftJIS_To_UTF8(res.Name[1]);
-        if (prev) and (prev.Name[1] == name) then
-            state.Combos.Action:append(string.format('%s[%u]', name, res.Id));            
-        elseif (next) and (next.Name[1] == name) then
-            state.Combos.Action:append(string.format('%s[%u]', name, res.Id));
-        else
-            state.Combos.Action:append(name);
-        end
-    end
-
-    if not skipUpdate then
-        state.Indices.Action = 1;
-        Update.Action(state.Combos.Action[1]);
-    end
+local function LoadActions(kind, selectedId)
+    state.ActionResources, state.Combos.Action, state.Indices.Action =
+        Catalog.Build(kind, state.ShowAll, selectedId);
+    state.Search = { '' };
+    state.LastQuery, state.Matches = nil, nil;
+    if not selectedId then Update.Action(); end
 end
 
-Setup.Spell = function(skipUpdate)
-    state.ActionResources = T{};
-    local resMgr = AshitaCore:GetResourceManager();
-    local jobData = player:GetJobData();
-    local mainJob = jobData.MainJob;
-    local mainJobLevel = jobData.MainJobLevel;
-    local subJob = jobData.SubJob;
-    local subJobLevel = jobData.SubJobLevel;
-
-    for i = 1,0x400 do
-        local res = resMgr:GetSpellById(i);
-        if (res) and (player:HasSpell(res)) then
-            local levelRequired = res.LevelRequired;
-            --Maybe not best workaround, but trust are all usable at WAR1.
-            if (levelRequired[2] ~= 1) then
-                local hasSpell = false;
-                local jpMask = res.JobPointMask;
-                if (bit.band(bit.rshift(jpMask, mainJob), 1) == 1) then
-                    if (mainJobLevel == 99) and (player:GetJobPointTotal(mainJob) >= levelRequired[mainJob + 1]) then
-                        hasSpell = true;
-                    end
-                elseif (levelRequired[mainJob + 1] ~= -1) and (mainJobLevel >= levelRequired[mainJob + 1]) then
-                    hasSpell = true;
-                end
-
-                if (bit.band(bit.rshift(jpMask, subJob), 1) == 0) then
-                    if (levelRequired[subJob + 1] ~= -1) and (subJobLevel >= levelRequired[subJob + 1]) then
-                        hasSpell = true;
-                    end
-                end
-
-                if (hasSpell) then
-                    state.ActionResources:append(res);
-                end
-            end
-        end
-    end
-
-    table.sort(state.ActionResources, function(a,b)
-        return a.Name[1] < b.Name[1];
-    end);
-
-    state.Combos.Action = T{};
-    for _,res in ipairs(state.ActionResources) do
-        state.Combos.Action:append(encoding:ShiftJIS_To_UTF8(res.Name[1]));
-    end
-
-    if (not skipUpdate) then
-        state.Indices.Action = 1;
-        Update.Action(state.Combos.Action[1]);
-    end
+local function RefreshActions(kind)
+    local selected = state.ActionResources[state.Indices.Action];
+    LoadActions(kind, selected and Catalog.Id(kind, selected));
 end
 
-Setup.Trust = function(skipUpdate)
-    state.ActionResources = T{};
-    local resMgr = AshitaCore:GetResourceManager();
-    local jobData = player:GetJobData();
-    local mainJob = jobData.MainJob;
-    local mainJobLevel = jobData.MainJobLevel;
-    local subJob = jobData.SubJob;
-    local subJobLevel = jobData.SubJobLevel;
-
-    for i = 1,0x400 do
-        local res = resMgr:GetSpellById(i);
-        if (res) and (player:HasSpell(res)) then
-            local levelRequired = res.LevelRequired;
-
-            --Maybe not best workaround, but trust are all usable at WAR1.
-            if (levelRequired[2] == 1) then
-                local hasSpell = false;
-                local jpMask = res.JobPointMask;
-                if (bit.band(bit.rshift(jpMask, mainJob), 1) == 1) then
-                    if (mainJobLevel == 99) and (player:GetJobPointTotal(mainJob) >= levelRequired[mainJob + 1]) then
-                        hasSpell = true;
-                    end
-                elseif (levelRequired[mainJob + 1] ~= -1) and (mainJobLevel >= levelRequired[mainJob + 1]) then
-                    hasSpell = true;
-                end
-
-                if (bit.band(bit.rshift(jpMask, subJob), 1) == 0) then
-                    if (levelRequired[subJob + 1] ~= -1) and (subJobLevel >= levelRequired[subJob + 1]) then
-                        hasSpell = true;
-                    end
-                end
-
-                if (hasSpell) then
-                    state.ActionResources:append(res);
-                end
-            end
-        end
+Update.Type = function(kind)
+    state.EquipFirst = false;
+    state.ShowAll = false;
+    state.Scanning = false;
+    if Setup[kind] then
+        Setup[kind]();
+    else
+        LoadActions(kind);
     end
-
-    table.sort(state.ActionResources, function(a,b)
-        return a.Name[1] < b.Name[1];
-    end);
-
-    state.Combos.Action = T{};
-    for _,res in ipairs(state.ActionResources) do
-        state.Combos.Action:append(encoding:ShiftJIS_To_UTF8(res.Name[1]));
-    end
-
-    if (not skipUpdate) then
-        state.Indices.Action = 1;
-        Update.Action(state.Combos.Action[1]);
-    end
-end
-
-Setup.Weaponskill = function(skipUpdate)
-    state.ActionResources = T{};
-    local resMgr = AshitaCore:GetResourceManager();
-    for i = 1,0x200 do
-        local res = resMgr:GetAbilityById(i);
-        if (res) and (player:KnowsAbility(res.Id)) then
-            state.ActionResources:append(res);
-        end
-    end
-
-    table.sort(state.ActionResources, function(a,b)
-        return a.Name[1] < b.Name[1];
-    end);
-
-    state.Combos.Action = T{};
-    for _,res in ipairs(state.ActionResources) do
-        state.Combos.Action:append(encoding:ShiftJIS_To_UTF8(res.Name[1]));
-    end
-
-    if (not skipUpdate) then
-        state.Indices.Action = 1;
-        Update.Action(state.Combos.Action[1]);
-    end
-end
-
-Update.Type = function(newValue)
-    Setup[newValue]();
 end
 
 Update.Action = function(newValue)
     local type = state.Combos.Type[state.Indices.Type];
-    if (state.Indices.Action > #state.ActionResources) then
+    if not state.ActionResources[state.Indices.Action] then
         Update.Empty();
     else
         Update[type](state.Indices.Action);
@@ -410,6 +215,7 @@ Update.Empty = function(index)
 end
 
 Update.Item = function(index)
+    state.EquipFirst = false;
     local res = state.ActionResources[index];
     local name = encoding:ShiftJIS_To_UTF8(res.Name[1]);
     if (bit.band(res.Targets, 0xFC) ~= 0) then
@@ -505,11 +311,10 @@ local function AttemptBind()
     local binding = {};
     binding.ActionType = state.Combos.Type[state.Indices.Type];
     if T{'Ability', 'Item', 'Spell', 'Trust', 'Weaponskill'}:contains(binding.ActionType) then
-        if (binding.ActionType == 'Spell') or (binding.ActionType == 'Trust') then
-            binding.Id = bindResource.Index;
-        else
-            binding.Id = bindResource.Id;
-        end
+        binding.Id = Catalog.Id(binding.ActionType, bindResource);
+    end
+    if binding.ActionType == 'Item' and state.EquipFirst and EquipFirst.Supports(bindResource) then
+        binding.EquipFirst = true;
     end
     if ((state.CostOverride ~= nil) and (state.CostOverride[1] ~= '')) then
         local ids = T{};
@@ -673,7 +478,7 @@ function exposed:Render()
                     if (state.ForceTab == 1) then
                         state.ForceTab = nil;
                     end
-                    imgui.BeginChild('BindingChild', { 253, 390 }, ImGuiChildFlags_Borders);
+                    imgui.BeginChild('BindingChild', { 253, 452 }, ImGuiChildFlags_Borders);
                     imgui.TextColored(header, 'Combo Type');
                     imgui.Text(Combos.GetStateName(state.MacroState));
                     imgui.TextColored(header, 'Macro Button');
@@ -681,11 +486,34 @@ function exposed:Render()
                     ComboBox('Scope', 'Scope', state.SelectedIndex == 1 and activeHeader or header);
                     imgui.ShowHelp('Determines how wide the binding will apply.  Job binds are used to fill empty slots in palette binds, then global binds are used to fill any remaining empty slots.');
                     ComboBox('Action Type', 'Type', state.SelectedIndex == 2 and activeHeader or header);
+                    local kind = state.Combos.Type[state.Indices.Type];
                     if (#state.Combos.Action > 0) then
                         ComboBox('Action', 'Action', state.SelectedIndex == 3 and activeHeader or header);
                     else
                         imgui.TextColored(state.SelectedIndex == 3 and activeHeader or header, 'Action');
                         imgui.Text('N/A');
+                    end
+                    if not Setup[kind] then
+                        if imgui.Checkbox('Show all', { state.ShowAll == true }) then
+                            state.ShowAll = not state.ShowAll;
+                            state.Scanning = kind == 'Item' and state.ShowAll;
+                            if not state.Scanning then RefreshActions(kind); end
+                        end
+                        imgui.ShowHelp('Include actions you have not learned and usable items you do not own. Open Action to search. Your current selection stays available.');
+                        if state.Scanning then
+                            if Catalog.ScanItems() then
+                                state.Scanning = false;
+                                RefreshActions(kind);
+                            else
+                                imgui.Text('Indexing items...');
+                            end
+                        end
+                    end
+                    if kind == 'Item' and EquipFirst.Supports(GetBindResource()) then
+                        if imgui.Checkbox('Equip first', { state.EquipFirst == true }) then
+                            state.EquipFirst = not state.EquipFirst;
+                        end
+                        imgui.ShowHelp('Equip on the first press. Once equipped, press again to run the macro. Normal item delays apply.');
                     end
                     imgui.TextColored(header, 'Macro');
                     if (state.MacroText ~= nil) then
@@ -849,7 +677,7 @@ function exposed:Show(macroState, macroButton)
             MacroText = { '' },
             MacroLabel = { '' },
         };
-        Setup.Ability();
+        Update.Type('Ability');
         return;
     end
 
@@ -884,6 +712,7 @@ function exposed:Show(macroState, macroButton)
         },
         CostOverride = { '' },
         MacroText = { '' },
+        EquipFirst = binding.EquipFirst == true,
         MacroLabel = { binding.Label },
         MacroImage = { binding.Image }
     };
@@ -892,86 +721,12 @@ function exposed:Show(macroState, macroButton)
     for index,entry in ipairs(state.Combos.Type) do
         if (entry == binding.ActionType) then
             state.Indices.Type = index;
-            Setup[entry](true);
-        end
-    end
-
-    if (binding.ActionType == 'Ability') or (binding.ActionType == 'Weaponskill') then
-        local res = AshitaCore:GetResourceManager():GetAbilityById(binding.Id);
-
-        if not state.ActionResources:contains(res) then
-            state.ActionResources:append(res);
-            
-            table.sort(state.ActionResources, function(a,b)
-                return a.Name[1] < b.Name[1];
-            end);
-
-            state.Combos.Action = T{};
-            for _,res in ipairs(state.ActionResources) do
-                state.Combos.Action:append(encoding:ShiftJIS_To_UTF8(res.Name[1]));
+            if Setup[entry] then
+                Setup[entry](true);
+            else
+                LoadActions(entry, binding.Id);
             end
-        end
-        
-        for index,match in ipairs(state.ActionResources) do
-            if (match == res) then
-                state.Indices.Action = index;
-                break;
-            end
-        end
-    elseif (binding.ActionType == 'Spell') or (binding.ActionType == 'Trust') then
-        local res = AshitaCore:GetResourceManager():GetSpellById(binding.Id);
-
-        if not state.ActionResources:contains(res) then
-            state.ActionResources:append(res);
-            
-            table.sort(state.ActionResources, function(a,b)
-                return a.Name[1] < b.Name[1];
-            end);
-
-            state.Combos.Action = T{};
-            for _,res in ipairs(state.ActionResources) do
-                state.Combos.Action:append(encoding:ShiftJIS_To_UTF8(res.Name[1]));
-            end
-        end
-        
-        for index,match in ipairs(state.ActionResources) do
-            if (match == res) then
-                state.Indices.Action = index;
-                break;
-            end
-        end
-    elseif (binding.ActionType == 'Item') then
-        local res = AshitaCore:GetResourceManager():GetItemById(binding.Id);
-
-        if not state.ActionResources:contains(res) then
-            state.ActionResources:append(res);
-            
-            table.sort(state.ActionResources, function(a,b)
-                return a.Name[1] < b.Name[1];
-            end);
-
-            state.Combos.Action = T{};
-            for index,res in ipairs(state.ActionResources) do
-                local prev = state.ActionResources[index - 1];
-                local next = state.ActionResources[index + 1];
-        
-                local name = encoding:ShiftJIS_To_UTF8(res.Name[1]);
-                --Show item id if multiple matching items..
-                if (prev) and (prev.Name[1] == name) then
-                    state.Combos.Action:append(string.format('%s[%u]', name, res.Id));            
-                elseif (next) and (next.Name[1] == name) then
-                    state.Combos.Action:append(string.format('%s[%u]', name, res.Id));
-                else
-                    state.Combos.Action:append(name);
-                end
-            end
-        end
-        
-        for index,match in ipairs(state.ActionResources) do
-            if (match == res) then
-                state.Indices.Action = index;
-                break;
-            end
+            break;
         end
     end
 
