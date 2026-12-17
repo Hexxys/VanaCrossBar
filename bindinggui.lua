@@ -513,7 +513,7 @@ function exposed:Render()
                         if imgui.Checkbox('Equip first', { state.EquipFirst == true }) then
                             state.EquipFirst = not state.EquipFirst;
                         end
-                        imgui.ShowHelp('Equip on the first press. Once equipped, press again to run the macro. Normal item delays apply.');
+                        imgui.ShowHelp('Equip a ready copy first, then press again after the equip delay to run the macro. For charged items, Cost shows the selected copy\'s remaining charges.');
                     end
                     imgui.TextColored(header, 'Macro');
                     if (state.MacroText ~= nil) then

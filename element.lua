@@ -75,7 +75,7 @@ function Element:Activate()
         for _,entry in ipairs(EquipFirst.Macro(self.Binding)) do
             macroContainer:append(entry);
         end
-        DoMacro:bind1(macroContainer):oncef(0);
+        if #macroContainer > 0 then DoMacro:bind1(macroContainer):oncef(0); end
     end
 end
 
