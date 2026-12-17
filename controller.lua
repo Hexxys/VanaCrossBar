@@ -164,6 +164,7 @@ end
 
 function controller:ResetTapChains()
     local state = self.ComboState;
+    state.Chord = nil;
     state.TapSide = nil;
     state.TapCount = 0;
     state.TapDeadline = 0;
@@ -174,15 +175,34 @@ end
 function controller:UpdateTrigger(side, pressed)
     local state = self.ComboState;
     local other = (side == 'Left') and 'Right' or 'Left';
+    if state[side] == pressed then return; end
     state[side] = pressed;
+    local now = os.clock();
     if (not pressed) then
         state.CurrentMode = state[other] and Combos.GetTapState(other, 1) or ComboMode.Inactive;
+        -- A full release arms one retry. An intervening solo tap consumes it.
+        if not state[other] and state.Chord then
+            if state.Chord.Released then
+                state.Chord = nil;
+            else
+                state.Chord.Released = true;
+            end
+        end
     elseif (state[other]) then
+        local previous = state.Chord;
         self:ResetTapChains();
         local rightFirst = (other == 'Right') and gSettings.EnablePriority;
-        state.CurrentMode = rightFirst and ComboMode.BothTriggersRight or ComboMode.BothTriggersLeft;
+        local base = rightFirst and ComboMode.BothTriggersRight or ComboMode.BothTriggersLeft;
+        local count = 1;
+        local limit = Combos.GetMaxComboLayers();
+        if limit > 1 then
+            if previous and previous.Released and previous.Base == base and now < previous.Deadline then
+                count = math.min(previous.Count + 1, limit);
+            end
+            state.Chord = { Base = base, Count = count, Deadline = now + gSettings.TapTimer };
+        end
+        state.CurrentMode = Combos.GetBothState(base, count);
     else
-        local now = os.clock();
         if (state.TapSide == side) and (now < state.TapDeadline) then
             state.TapCount = math.min(state.TapCount + 1, Combos.GetMaxTapLayers());
         else

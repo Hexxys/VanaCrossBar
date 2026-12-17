@@ -35,7 +35,23 @@ function Combos.GetMaxTapLayers()
     return 2;
 end
 
--- Returns total number of combo states for a given tap layer count.
+-- Keep existing single-trigger states 1..200 stable regardless of either limit.
+local lastSingle = 2 * Combos.MaxAllowedTapLayers + 2;
+
+function Combos.GetMaxComboLayers()
+    return Combos.ClampTapLayers(gSettings.MaxComboLayers or 1);
+end
+
+function Combos.GetBothState(base, count)
+    if count <= 1 then return base; end
+    return lastSingle + (count - 2) * 2 + (base - 2);
+end
+
+local function BothBase(state)
+    return (state % 2 == 1) and Combos.Mode.BothTriggersLeft or Combos.Mode.BothTriggersRight;
+end
+
+-- Number of original states, excluding the separately allocated combo layers.
 -- States 1..4 are always LT, RT, LTRT, RTLT; tap count k >= 2 maps to:
 --   Left  k taps -> 2*k + 1 (e.g., 5 = LT2, 7 = LT3, 9 = LT4, ...)
 --   Right k taps -> 2*k + 2 (e.g., 6 = RT2, 8 = RT3, 10 = RT4, ...)
@@ -67,6 +83,9 @@ function Combos.GetTapCount(comboState)
     if (comboState == Combos.Mode.LeftTrigger) or (comboState == Combos.Mode.RightTrigger) then
         return 1;
     end
+    if comboState > lastSingle then
+        return math.floor((comboState - lastSingle - 1) / 2) + 2;
+    end
     if (comboState >= 5) then
         return math.floor((comboState - 1) / 2);
     end
@@ -74,6 +93,9 @@ function Combos.GetTapCount(comboState)
 end
 
 function Combos.GetComboPrefix(comboState)
+    if type(comboState) == 'number' and comboState > lastSingle then
+        return Combos.GetComboPrefix(BothBase(comboState)) .. Combos.GetTapCount(comboState);
+    end
     if (comboState == Combos.Mode.LeftTrigger) then
         return 'LT';
     elseif (comboState == Combos.Mode.RightTrigger) then
@@ -99,6 +121,9 @@ function Combos.GetButtonAlias(comboState, buttonIndex)
 end
 
 function Combos.GetStateName(comboState)
+    if type(comboState) == 'number' and comboState > lastSingle then
+        return string.format('%s x%d', Combos.GetStateName(BothBase(comboState)), Combos.GetTapCount(comboState));
+    end
     if (comboState == Combos.Mode.LeftTrigger) then
         return 'Left Trigger';
     elseif (comboState == Combos.Mode.RightTrigger) then

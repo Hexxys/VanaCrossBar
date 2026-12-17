@@ -317,6 +317,13 @@ function exposed:Render()
                         end
                     end
                     imgui.ShowHelp('Maximum trigger tap layers per side (1 = single hold only / multi-tap disabled, 2 = double tap LT2/RT2, 3 = triple tap LT3/RT3, etc.). Extra taps clamp to this limit.');
+                    imgui.TextColored(header, 'Max Combo Layers');
+                    local comboLayers = { Combos.GetMaxComboLayers() };
+                    if imgui.InputInt('##MaxComboLayers', comboLayers, 1, 1) then
+                        gSettings.MaxComboLayers = Combos.ClampTapLayers(comboLayers[1]);
+                        settings.save();
+                    end
+                    imgui.ShowHelp('Tap both triggers, release both, then hold both within the Multi-Tap Timer. Set 1 to disable. Combo Priority separates left-first and right-first layers.');
                     CheckBox('Always Show Double', 'ShowDoubleDisplay');
                     imgui.ShowHelp('When enabled, your L2 and R2 macros will be shown together while no combo keys are pressed.');
                     imgui.TextColored(header, 'Binding Menu');
