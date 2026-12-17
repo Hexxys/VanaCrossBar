@@ -2,6 +2,7 @@ local d3d8     = require('d3d8');
 local encoding = require('gdifonts.encoding');
 local ffi      = require('ffi');
 local gdi      = require('gdifonts.include');
+local EquipFirst = require('equipfirst');
 local updaters = {
     ['Ability']     = require('updaters.ability'),
     ['Command']     = require('updaters.command'),
@@ -71,7 +72,7 @@ function Element:Activate()
     self.Activation = os.clock();
     if (self.Binding ~= nil) then
         local macroContainer = T{};
-        for _,entry in ipairs(self.Binding.Macro) do
+        for _,entry in ipairs(EquipFirst.Macro(self.Binding)) do
             macroContainer:append(entry);
         end
         DoMacro:bind1(macroContainer):oncef(0);

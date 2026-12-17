@@ -171,6 +171,15 @@ chord('R','L',4); lift();
 chord('L','R',3); lift();
 tap('L',1);
 chord('L','R',3); lift();
+gSettings.MaxComboLayers = 3;
+chord('L','R',201); lift();
+chord('L','R',203);
+assert(combos.GetComboPrefix(203) == 'LTRT3');
+single:Render(203);
+click(single, 3);
+assert(activated == 'LTRT3:3');
+lift();
+chord('L','R',3); lift();
 gController:ResetTapChains();
 
 -- Exercise mouse routing through the actual frame and mouse callbacks.
