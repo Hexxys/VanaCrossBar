@@ -65,7 +65,8 @@ end
 
 function Updater:Tick()
     self.State.Available = true;
-    self.State.Cost = self:CostFunction();
+    local cost, met = self:CostFunction();
+    self.State.Cost, self.State.CostMissing = cost, not met;
     self.State.Ready = true;
     self.State.Recast = '';
     self.State.Skillchain = nil;

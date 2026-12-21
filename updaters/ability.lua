@@ -302,6 +302,8 @@ function Updater:Tick()
         recastReady = (recastReady > 0);
     end
 
+    self.State.Cooling = not recastReady;
+    self.State.CostMissing = not costMet and self.CostFunction ~= ChargeCost;
     self.State.Available = abilityAvailable;
     self.State.Cost = abilityCostDisplay;
     self.State.Ready = (costMet == true) and (recastReady == true);

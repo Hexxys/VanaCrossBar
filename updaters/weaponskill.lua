@@ -71,8 +71,10 @@ function Updater:Tick()
     local known = player:KnowsAbility(self.Resource.Id);
     
     self.State.Available = known;
-    self.State.Cost = self:CostFunction();
+    local cost, met = self:CostFunction();
+    self.State.Cost = cost;
     self.State.Ready = (AshitaCore:GetMemoryManager():GetParty():GetMemberTP(0) >= 1000);
+    self.State.CostMissing = not self.State.Ready or not met;
     self.State.Recast = '';
     self.State.Skillchain = self:UpdateSkillchain();
 end
