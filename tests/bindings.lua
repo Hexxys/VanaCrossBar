@@ -183,6 +183,12 @@ function ui.IsItemActive() return drag and active==drag; end
 function ui.IsMouseDragging() return drag ~= nil; end
 function ui.IsMouseDown() return drag ~= nil; end
 function ui.IsItemHovered() return over and active==over; end
+local preview = {};
+function ui.GetItemRectMin() return 10, 20; end
+function ui.GetItemRectMax() return 250, 44; end
+function ui.GetWindowDrawList() return preview; end
+function preview:AddRectFilled(a,b) self.row = active or 'drawn'; assert(a[1]==10 and b[1]==250); end
+function preview:AddLine(a,b) self.edge = a[2]; assert(a[2]==b[2]); end
 local function saveList(scope)
     output = '';
     io.open = function()
@@ -222,10 +228,19 @@ frame(nil,nil,'Show all');
 frame('##Action','Warp Cudgel','Equip first');
 frame(nil,'Up');
 frame(nil,'Down');
+drag='priority2';over='priority2';frame();
+assert(not preview.row and not preview.edge);
+over='priority5';frame();
+assert(preview.row and preview.edge==44); -- Downward drop lands below the row.
+preview.row,preview.edge=nil,nil;
+drag=nil;over=nil;frame(); -- Release outside the list to cancel.
 drag='priority5';frame();over='priority2';frame();
+assert(preview.row and preview.edge==20); -- Upward drop lands above the row.
+preview.row,preview.edge=nil,nil;
 assert(messages['Move row 5 to position 2']);
 drag=nil;frame();over=nil;
 frame();
+assert(not preview.row and not preview.edge);
 assert(revealed == 'priority2');
 frame(nil,'Add action');
 frame('##Action Type','Command');

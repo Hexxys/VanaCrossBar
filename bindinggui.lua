@@ -688,13 +688,18 @@ local function PriorityPanel(stack)
         imgui.TextColored(header, 'Waiting for job data');
     end
     imgui.Separator();
-    local selectRow, target;
+    local selectRow, target, left, top, right, bottom;
     imgui.BeginChild('##rows', { 0, 146 }, ImGuiChildFlags_Borders);
     for i,entry in ipairs(stack.entries) do
         imgui.PushID('priority' .. i);
         imgui.Button('::');
         if imgui.IsItemActive() and imgui.IsMouseDragging(0) then stack.drag = i; end
         local hovered = imgui.IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+        local handleX, handleY, handleBottom;
+        if stack.drag then
+            handleX, handleY = imgui.GetItemRectMin();
+            handleBottom = select(2, imgui.GetItemRectMax());
+        end
         imgui.SameLine();
         local name = entry and entry.Label or '';
         if i == stack.index then name = state.MacroLabel and state.MacroLabel[1] or ''; end
@@ -702,12 +707,23 @@ local function PriorityPanel(stack)
             name = i == stack.index and state.Combos.Type[state.Indices.Type] or (entry and entry.ActionType or 'Empty');
         end
         if imgui.Selectable(string.format('%d. %s', i, name), i == stack.index) then selectRow = i; end
-        if hovered or imgui.IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) then target = i; end
+        if stack.drag and (hovered or imgui.IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem)) then
+            target = i;
+            left, top, bottom = handleX, handleY, handleBottom;
+            right = imgui.GetItemRectMax();
+        end
         if stack.reveal == i then
             imgui.SetScrollHereY(0.5);
             stack.reveal = nil;
         end
         imgui.PopID();
+    end
+    if target and target ~= stack.drag and imgui.IsMouseDown(0) then
+        -- MoveEntry removes the source first, so downward drops land below the target.
+        local edge = stack.drag < target and bottom or top;
+        local draw = imgui.GetWindowDrawList();
+        draw:AddRectFilled({left, top}, {right, bottom}, imgui.GetColorU32({1, 0.75, 0.35, 0.22}), 3);
+        draw:AddLine({left, edge}, {right, edge}, imgui.GetColorU32({1, 0.78, 0.38, 1}), 3);
     end
     imgui.EndChild();
     stack.drop = target;
