@@ -64,6 +64,8 @@ assert(not catalog.ScanItems() and calls - before == 1024);
 -- Drive the actual editor, including a category with no available actions.
 local ui = setmetatable({}, { __index = function() return noop; end });
 ui.Begin, ui.BeginTabBar = yes, yes;
+function ui.GetCursorPosX() return 70; end
+function ui.GetContentRegionAvail() return 490, 20; end
 function ui.BeginTabItem(label) return label:find('Binding'); end
 local combo, choice, check, search, saved, current;
 function ui.BeginCombo(label) return label == combo; end
@@ -167,6 +169,11 @@ function resources:GetSpellById(id)
     end
 end
 local popup, active, drag, over;
+local focus, revealed, messages = 0, nil, {};
+function ui.SetKeyboardFocusHere() focus = focus + 1; end
+function ui.SetScrollHereY() revealed = active; end
+function ui.TextWrapped(text) messages[text] = true; end
+function ui.TextColored(_, text) messages[text] = true; end
 function ui.OpenPopup() popup=true; end
 function ui.BeginPopup() return popup; end
 function ui.CloseCurrentPopup() popup=false; end
@@ -195,19 +202,31 @@ gui:Show(202,1);
 frame(nil,nil,'Adaptive binding');
 frame(nil,'Bind');
 assert(gui:GetActive()); -- refuse an empty stack
+frame();
+assert(messages['Choose an action and macro for row 1.']);
 frame(nil,'Add spell family');
+frame(nil,nil,nil,'xyz');
+assert(messages['No matching spell families.']);
 frame(nil,'Fire (4)',nil,'fire');
-assert(not popup);
+assert(not popup and focus == 1);
+messages = {};
+frame();
+assert(not messages['Choose an action and macro for row 1.']);
 frame(nil,nil,'Follow action icon and label');
 frame(nil,nil,'On cooldown');
 frame(nil,nil,'Level too low');
 frame(nil,'Add action');
 frame('##Action Type','Item');
+assert(revealed == 'priority5');
 frame(nil,nil,'Show all');
 frame('##Action','Warp Cudgel','Equip first');
 frame(nil,'Up');
 frame(nil,'Down');
-drag='priority5';frame();drag=nil;over='priority2';frame();over=nil;
+drag='priority5';frame();over='priority2';frame();
+assert(messages['Move row 5 to position 2']);
+drag=nil;frame();over=nil;
+frame();
+assert(revealed == 'priority2');
 frame(nil,'Add action');
 frame('##Action Type','Command');
 frame('##Scope','Global');

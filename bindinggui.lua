@@ -364,6 +364,7 @@ local function AttemptBind()
         for i,entry in ipairs(stack.entries) do
             if not entry or not entry.Macro or #entry.Macro == 0 then
                 stack.error = 'Choose an action and macro for row ' .. i .. '.';
+                stack.invalidRow = i;
                 return false;
             end
         end
@@ -591,6 +592,7 @@ end
 
 local function SelectEntry(stack, index)
     stack.index, stack.error, stack.drag = index, nil, nil;
+    stack.reveal, stack.invalidRow = index, nil;
     OpenEntry(state.MacroState, state.MacroButton, state.Hotkey,
         stack.entries[index], stack, state.Indices.Scope);
 end
@@ -639,20 +641,27 @@ end
 
 local function FamilyPicker(stack)
     if imgui.Button('Add spell family') then
-        stack.filter[1] = '';
+        stack.filter[1], stack.focusSearch = '', true;
         imgui.OpenPopup('##family');
     end
     imgui.ShowHelp('Expand the selected spell or add a new family, highest tier first. Includes unlearned spells.');
     if imgui.BeginPopup('##family') then
+        if stack.focusSearch then
+            imgui.SetKeyboardFocusHere(0);
+            stack.focusSearch = nil;
+        end
+        imgui.SetNextItemWidth(235);
         imgui.InputTextWithHint('##familyfilter', 'Find a spell family', stack.filter, 64, 0);
         local query = stack.filter[1]:lower();
         imgui.BeginChild('##familylist', { 235, 210 }, 0);
-        local chosen;
+        local chosen, matched;
         for _,family in ipairs(Families.List()) do
-            if family.Name:lower():find(query,1,true) and imgui.Selectable(family.Name .. ' (' .. #family.Ids .. ')', false) then
-                chosen = family;
+            if family.Name:lower():find(query,1,true) then
+                matched = true;
+                if imgui.Selectable(family.Name .. ' (' .. #family.Ids .. ')', false) then chosen = family; end
             end
         end
+        if not matched then imgui.TextWrapped('No matching spell families.'); end
         imgui.EndChild();
         if chosen then AddFamily(stack, chosen); imgui.CloseCurrentPopup(); end
         imgui.EndPopup();
@@ -669,8 +678,8 @@ local fields = {
 };
 local function PriorityPanel(stack)
     imgui.BeginChild('##priorities', { 302, 505 }, ImGuiChildFlags_Borders);
-    imgui.TextColored(header, 'Priority  /  first match wins');
-    imgui.TextWrapped('Select a row to edit it on the left. Drag :: to reorder.');
+    imgui.TextColored(header, 'Priority order   (drag :: to move)');
+    imgui.ShowHelp('The first matching action wins. Select a row to edit it on the left. Drag :: to reorder.');
     stack.context = stack.context or {};
     if Adaptive.Context(stack.context) then
         imgui.TextColored(activeHeader, string.format('Main Lv.%d   Sub Lv.%d',
@@ -678,6 +687,7 @@ local function PriorityPanel(stack)
     else
         imgui.TextColored(header, 'Waiting for job data');
     end
+    imgui.Separator();
     local selectRow, target;
     imgui.BeginChild('##rows', { 0, 146 }, ImGuiChildFlags_Borders);
     for i,entry in ipairs(stack.entries) do
@@ -693,19 +703,29 @@ local function PriorityPanel(stack)
         end
         if imgui.Selectable(string.format('%d. %s', i, name), i == stack.index) then selectRow = i; end
         if hovered or imgui.IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) then target = i; end
+        if stack.reveal == i then
+            imgui.SetScrollHereY(0.5);
+            stack.reveal = nil;
+        end
         imgui.PopID();
     end
     imgui.EndChild();
+    stack.drop = target;
     if stack.drag and not imgui.IsMouseDown(0) then
         if target then MoveEntry(stack, stack.drag, target); end
         stack.drag = nil;
     elseif selectRow and selectRow ~= stack.index then
         Capture(stack);
         SelectEntry(stack, selectRow);
+        stack.reveal = nil; -- Clicked rows are already visible.
     end
+    imgui.BeginDisabled(stack.index == 1);
     if imgui.Button('Up') then MoveEntry(stack, stack.index, stack.index-1); end
+    imgui.EndDisabled();
     imgui.SameLine();
+    imgui.BeginDisabled(stack.index == #stack.entries);
     if imgui.Button('Down') then MoveEntry(stack, stack.index, stack.index+1); end
+    imgui.EndDisabled();
     imgui.SameLine();
     if imgui.Button('Remove') then
         table.remove(stack.entries, stack.index);
@@ -719,6 +739,7 @@ local function PriorityPanel(stack)
             SelectEntry(stack, #stack.entries);
         else
             stack.error = 'Choose an action on the left first.';
+            stack.invalidRow = stack.index;
         end
     end
     imgui.SameLine();
@@ -726,7 +747,13 @@ local function PriorityPanel(stack)
     imgui.Separator();
     if imgui.Checkbox('Follow action icon and label', {not stack.fixed}) then stack.fixed = not stack.fixed; end
     imgui.ShowHelp('Off keeps the first row icon and label. Costs and recasts always follow the selected action.');
-    imgui.TextColored(header, 'Row ' .. stack.index .. '  /  use next when');
+    imgui.Separator();
+    imgui.TextColored(header, string.format('Row %d of %d', stack.index, #stack.entries));
+    imgui.SameLine();
+    imgui.Text('Use next when');
+    if stack.index == #stack.entries then
+        imgui.ShowHelp('Skipping the last row leaves this button unavailable.');
+    end
     local kind = state.Combos.Type[state.Indices.Type];
     for _,rule in ipairs(Adaptive.Rules) do
         local key = rule[1];
@@ -737,7 +764,6 @@ local function PriorityPanel(stack)
         end
     end
     if kind == 'Command' then imgui.TextWrapped('Commands match any job. Place a general fallback last.'); end
-    if stack.error then imgui.TextWrapped(stack.error); end
     imgui.EndChild();
 end
 
@@ -901,13 +927,32 @@ function exposed:Render()
                 imgui.SameLine();
                 PriorityPanel(state.Stack);
             end
+            local stack = state.Stack;
+            if stack then
+                imgui.Separator();
+                if stack.invalidRow == stack.index and GetBindResource() and state.MacroText
+                    and state.MacroText[1]:find('%S') then
+                    stack.error, stack.invalidRow = nil, nil;
+                end
+                if stack.error then
+                    imgui.TextColored({1, 0.57, 0.45, 1}, stack.error);
+                elseif stack.drag and stack.drop then
+                    imgui.TextColored(activeHeader, string.format('Move row %d to position %d', stack.drag, stack.drop));
+                else
+                    imgui.Text('First match wins. Bind saves the whole list.');
+                end
+            end
             if imgui.Button('Cancel', { 60, 0 }) then
                 state.IsOpen[1] = false;
             end
             local bindResource = GetBindResource();
             if (bindResource ~= nil) then
                 imgui.SameLine();
-                imgui.SetCursorPos( { 202, imgui.GetCursorPosY() });
+                if stack then
+                    imgui.SetCursorPosX(imgui.GetCursorPosX() + math.max(0, imgui.GetContentRegionAvail() - 60));
+                else
+                    imgui.SetCursorPos({ 202, imgui.GetCursorPosY() });
+                end
                 if imgui.Button('Bind', { 60, 0 }) then
                     if (AttemptBind()) then
                         state = { IsOpen = { false } };
