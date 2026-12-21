@@ -55,6 +55,25 @@ local equip = require('equipfirst');
 local state = {};
 local updater = require('updaters.item'):New();
 updater:Initialize({ State=state }, binding);
+-- Verify that adaptive priorities preserve the equip step and delay.
+local jobs = {MainJob=4,SubJob=0,MainJobLevel=75,SubJobLevel=0};
+package.loaded['state.player'] = {
+    GetJobData=function() return jobs end, GetLoggedIn=function() return true end,
+};
+function live:GetPlayer() return self end
+function live:GetParty() return self end
+function live:GetLoginStatus() return 2 end
+function live:GetMemberTargetIndex() return 1 end
+function live:GetIsZoning() return 0 end
+function live:GetMainJob() return 4 end
+function live:GetSubJob() return 0 end
+function live:GetMainJobLevel() return 75 end
+live.GetMemberMainJob,live.GetMemberSubJob,live.GetMemberMainJobLevel=live.GetMainJob,live.GetSubJob,live.GetMainJobLevel;
+res.Jobs,res.Level=16,36;
+local fallback={ActionType='Command',Macro={'/echo fallback'}};
+binding.Fallback={Recast=true};
+local adaptive=require('adaptive').New({Entries={binding,fallback}},
+    {Item=require('updaters.item'),Command=require('updaters.command')},{});
 local function display(cost, recast, ready)
     local before = reads;
     updater:Tick();
@@ -81,6 +100,11 @@ put(10,5,7,0);
 put(1,6,10,0); -- storage
 put(0,9,10,0).Flags = 19; -- bazaar
 display('7','',false);
+assert(adaptive:Select(false)==binding);
+jobs.MainJobLevel=30;
+assert(adaptive:Select(false)==fallback);
+jobs.MainJobLevel=75;
+assert(adaptive:Select(false)==binding);
 press(10,5,0);
 -- A failed swap should retry the same copy while the old one is still worn.
 press(10,5,0);
@@ -89,6 +113,7 @@ put(0,4,3,90);
 put(10,5,7,0,0,10);
 put(8,2,10,0);
 display('7','10',false);
+assert(adaptive:Select(false)==binding);
 press(); press();
 now = now + 10;
 display('7','',true);
@@ -100,6 +125,7 @@ put(0,4,1,0);
 press(0,4,0);
 put(0,4,3,80);
 display('2','1:05',false);
+assert(adaptive:Select(false)==fallback);
 press();
 assert(messages[#messages]:find('1:05',1,true));
 put(8,2,0,0);
@@ -110,6 +136,7 @@ assert(messages[#messages]:find('No charges'));
 put(8,2,3,0).Extra = string.rep('\0',28);
 press();
 assert(messages[#messages]:find('Waiting'));
+assert(adaptive:Select(false)==nil);
 put(8,2,3,0).Id = 999; -- moved after the location was cached
 press();
 put(8,2,3,0);

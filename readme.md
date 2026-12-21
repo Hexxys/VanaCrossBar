@@ -10,6 +10,34 @@ Upon initial login, you can type **/tc** to open a configuration window and conf
 ## Making Macros
 To open the binding interface, simply hold both combo keys and both palette swap keys until a small imgui window pops up.  The default configuration for any controller will have these as L1+L2+R1+R2.  Afterward, you can press any macro combination to create a macro for it.  The macro interface itself requires mouse and keyboard for full customization, but has basic controller support.  To use it with a controller, you can navigate between Scope, Action Type, and Action with dpad up/down.  You can change any of these with dpad left/right, and holding the button down will cycle more rapidly.  Pressing your gamepad's confirm button will bind the macro, and your cancel button will return you to the binding interface to select a different macro.  The top button in your 4 button grouping swaps tabs, but controller cannot modify any settings in the appearance tab directly.
 
+### Adaptive bindings (v2.23.0)
+
+One button can hold a priority list. The first matching row supplies the macro, icon, label, cost and recast. The list belongs to the same Global, Job or Palette scope as a normal binding and works on all trigger layers.
+
+**Highest learned Fire tier**
+
+1. Open an empty button in Bind Mode and check **Adaptive binding**.
+2. Click **Add spell family**, search for **Fire** and select the family. The editor adds tiers in descending order. If you started on an existing Fire spell, expanding it preserves that tier's custom macro and appearance.
+3. Select any row to edit its macro, target or **Appearance**. Drag **::** or use **Up** and **Down** to reorder. Click **Bind** to save the whole list.
+
+The editor shows the main and subjob levels used by adaptive bindings. Under a level cap, a learned Fire II can take the place of Fire III or IV. When the cap lifts, higher tiers become eligible again. The family picker uses English names from the installed client and includes unlearned tiers. Remove unwanted tiers if your server differs. Fire and Firaga are separate families.
+
+**Sneak or Silent Oil**
+
+Select **Spell** and **Sneak** for the first row. For a self-cast, set the macro to `/ma "Sneak" <me>`. Choose **Add action**, then **Item** and **Silent Oil**, with `/item "Silent Oil" <me>`. Use **Show all** if either is missing from the filtered list. Choose Global if you want this across jobs and no higher-priority scope overrides it.
+
+With the defaults, the oil is selected if neither job can cast Sneak at the current level or you haven't learned it. Running out of MP or waiting for Sneak to recharge keeps Sneak selected. Enable those fallback conditions on the **Sneak** row only if you want them to consume oil instead.
+
+**Selection rules**
+
+- Each row has its own **Use next when** options. Job restrictions, insufficient level, unknown actions and missing or depleted items default to advancing. Disable a relevant check to stop on that restriction and show the slot as unavailable.
+- Recast, missing resources (MP, TP or tools) and supported spell buff checks default to keeping the current action selected. Enable a check to try the next row when it applies. These checks use the addon's existing game data and cannot predict every server restriction or target error.
+- Mix spells, abilities, weaponskills, trusts, items and commands. Availability follows the selected resource even when you customize the macro. A general **Command** matches any job, so put it last. **Equip first** still takes separate presses to equip and use an item. Its equip delay keeps that copy selected.
+- Clear **Follow action icon and label** to pin the first row's icon and label. Cost and recast still track the selected action. Clear **Adaptive binding** and click **Bind** to keep only the selected row as a normal binding. **Cancel** discards editor changes.
+- A press runs at most one selected macro. There is no automatic cast, retry or fallback after a failed command. When job data is unavailable or the selection changes between display and activation, the press does nothing. Check the updated icon before pressing again.
+
+Existing single-action bindings work without conversion. Older versions cannot edit adaptive lists. Back up binding files before downgrading.
+
 ### Browsing actions
 Choose **Ability**, **Item**, **Spell**, **Trust** or **Weaponskill**. The editor starts with the usual character and inventory filters. Check **Show all** to plan bindings ahead of time. Open **Action** and type part of a name or an exact resource ID to narrow the list. Duplicate names show IDs. The first full item lookup builds an index over several frames.
 

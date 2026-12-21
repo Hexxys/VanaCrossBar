@@ -43,6 +43,7 @@ package.loaded['state.inventory'] = { GetItemTable = function(_, container, i)
     return bag[container] and bag[container][i];
 end };
 package.loaded['state.player'] = {
+    GetLoggedIn = function() return false; end,
     KnowsAbility = function(_, id) return id == 1 or id == 513; end,
     HasSpell = function(_, res) return res.Index == 1 or res.Index == 3; end,
     GetJobData = function() return { MainJob = 2, MainJobLevel = 10, SubJob = 0, SubJobLevel = 0 }; end,
@@ -126,6 +127,7 @@ frame('##Action Type', 'Spell');
 frame(nil, nil, 'Show all');
 frame('##Action', 'Spell 3', nil, '3');
 local spell;
+local realBind = gBindings.BindPalette;
 gBindings.BindPalette = function(_, _, value) spell = value; end
 gui:HandleButton('BindingConfirm', true);
 assert(spell.Id == 3 and spell.ActionType == 'Spell' and not spell.EquipFirst);
@@ -151,3 +153,97 @@ assert(equip.Macro(saved) == saved.Macro);
 saved.Id = 10;
 assert(equip.Macro(saved) == saved.Macro);
 print('Binding editor, catalogs, persistence and equip-first tests passed.');
+
+gBindings.BindPalette = realBind;
+-- Exercise the same UI, drag handles and serializer used by the game.
+local originalSpell = resources.GetSpellById;
+local names = { 'Fire', 'Fire II', 'Fire III', 'Fire IV', 'Firaga', 'Firaga II',
+    'Katon: Ichi', 'Katon: Ni', 'Katon: San', 'Firestorm' };
+function resources:GetSpellById(id)
+    if id < 5 then return originalSpell(self,id); end
+    if names[id-4] then
+        return { Index=id, Name={names[id-4]}, Targets=0x20, JobPointMask=0,
+            LevelRequired={-1,-1,30} };
+    end
+end
+local popup, active, drag, over;
+function ui.OpenPopup() popup=true; end
+function ui.BeginPopup() return popup; end
+function ui.CloseCurrentPopup() popup=false; end
+function ui.PushID(id) active=id; end
+function ui.PopID() active=nil; end
+function ui.IsItemActive() return drag and active==drag; end
+function ui.IsMouseDragging() return drag ~= nil; end
+function ui.IsMouseDown() return drag ~= nil; end
+function ui.IsItemHovered() return over and active==over; end
+local function saveList(scope)
+    output = '';
+    io.open = function()
+        return { write=function(_,line) output=output..line; end, close=noop };
+    end
+    frame(nil,'Bind');
+    io.open=original;
+    assert(not gui:GetActive());
+    local loaded=assert(loadstring(output))();
+    local list = scope==1 and loaded or scope==2 and loaded.Default or loaded.Palettes[1].Bindings;
+    local result=list['RTLT2:1'];
+    result.Scope=scope;
+    return result;
+end
+saved=nil;
+gui:Show(202,1);
+frame(nil,nil,'Adaptive binding');
+frame(nil,'Bind');
+assert(gui:GetActive()); -- refuse an empty stack
+frame(nil,'Add spell family');
+frame(nil,'Fire (4)',nil,'fire');
+assert(not popup);
+frame(nil,nil,'Follow action icon and label');
+frame(nil,nil,'On cooldown');
+frame(nil,nil,'Level too low');
+frame(nil,'Add action');
+frame('##Action Type','Item');
+frame(nil,nil,'Show all');
+frame('##Action','Warp Cudgel','Equip first');
+frame(nil,'Up');
+frame(nil,'Down');
+drag='priority5';frame();drag=nil;over='priority2';frame();over=nil;
+frame(nil,'Add action');
+frame('##Action Type','Command');
+frame('##Scope','Global');
+saved=saveList(1);
+local rows=saved.Entries;
+assert(saved.ActionType=='Adaptive' and #rows==6 and saved.FixedDisplay);
+assert(rows[1].Id==8 and rows[1].Label=='Fire IV' and rows[1].Macro[1]=='/ma "Fire IV" <t>');
+assert(rows[1].Fallback.Recast and not rows[1].Fallback.Level);
+assert(rows[2].EquipFirst and rows[2].Id==60000);
+assert(rows[3].Id==7 and rows[4].Id==6 and rows[5].Id==5 and rows[6].ActionType=='Command');
+rows[1].Macro[2]='/echo "custom"';
+gui:Show(202,1);
+frame(nil,'Remove');
+frame(nil,'Cancel');
+assert(#saved.Entries==6 and saved.Entries[1].Id==8);
+gui:Show(202,1);
+frame('##Scope','Job');
+frame(nil,'Add spell family');
+frame(nil,'Katon (3)',nil,'kat');
+saved=saveList(2);
+assert(saved.Entries[1].Macro[2]=='/echo "custom"' and saved.Entries[1].Fallback.Recast);
+assert(saved.Entries[7].Label=='Katon: San' and saved.Entries[9].Label=='Katon: Ichi');
+gui:Show(202,1);
+frame('##Scope','Palette');
+frame(nil,'2. Warp Cudgel');
+frame(nil,nil,'Adaptive binding');
+saved=saveList(3);
+assert(saved.ActionType=='Item' and saved.EquipFirst and not saved.Entries);
+saved=spell;
+saved.Scope=3;
+saved.Id=6;
+saved.Macro={'/echo custom Fire II'};
+gui:Show(202,1);
+frame(nil,nil,'Adaptive binding');
+frame(nil,'Add spell family');
+frame(nil,'Fire (4)');
+saved=saveList(3);
+assert(#saved.Entries==4 and saved.Entries[3].Macro[1]=='/echo custom Fire II');
+print('Adaptive editor, drag ordering, families, all scopes, cancellation and conversion passed.');

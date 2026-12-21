@@ -271,7 +271,7 @@ local function MainJobCheck(updater, jobData)
 end
 
 local function SubJobCheck(updater, jobData)
-    if (jobData.SubJobLevel < updater.SubRequirement) then
+    if jobData.SubJob == 0 or jobData.SubJobLevel < updater.SubRequirement then
         return false, false;
     end
 
@@ -284,20 +284,21 @@ local function SubJobCheck(updater, jobData)
 end
 
 local function JobPointCheck(updater, jobData)
-    return (player:GetJobPointTotal(jobData.MainJob) >= updater.MainRequirement), true;
+    local eligible = jobData.MainJobLevel >= 99 and player:GetJobPointTotal(jobData.MainJob) >= updater.MainRequirement;
+    return eligible, eligible;
 end
 
-local function GetSpellAvailable(updater)
-    if not player:HasSpell(updater.Resource) then
-        return false, false;
-    end
-
-    local jobData = player:GetJobData();
+local function GetSpellAvailable(updater, jobData)
+    jobData = jobData or player:GetJobData();
     local mainAvailable, mainAddendum = updater.MainJobCheck(updater, jobData);
     local subAvailable, subAddendum = SubJobCheck(updater, jobData);
 
     if (not mainAvailable) and (not subAvailable) then
-        return false, false;
+        local wrongJob = updater.MainRequirement == 999 and updater.SubRequirement == 999;
+        return false, false, wrongJob and 'Job' or 'Level';
+    end
+    if not player:HasSpell(updater.Resource) then
+        return false, false, 'Unknown';
     end
 
     local ready = (mainAddendum or subAddendum);
@@ -387,12 +388,19 @@ function Updater:Destroy()
 
 end
 
-function Updater:Tick()
-    --RecastReady will hold number of charges for charged abilities.
-    local recastReady, recastDisplay  = GetSpellRecast(self.Resource);
-    local spellKnown, spellAvailable  = GetSpellAvailable(self);
-    local spellCostDisplay, costMet   = self:CostFunction();
-    
+function Updater:Tick(context)
+    local spellKnown, spellAvailable, blocked = GetSpellAvailable(self, context);
+    self.State.Blocked = blocked;
+    if context and blocked then
+        -- Skipped tiers need no target, buff-cost or recast lookup.
+        self.State.Available = false;
+        return;
+    end
+    local recastReady, recastDisplay = GetSpellRecast(self.Resource);
+    local spellCostDisplay, costMet = self:CostFunction();
+    self.State.BuffMissing = spellKnown and not spellAvailable;
+    self.State.CostMissing = not costMet;
+    self.State.Cooling = not recastReady;
     self.State.Available = spellKnown;
     self.State.Cost = spellCostDisplay;
     self.State.Ready = ((costMet == true) and (recastReady == true) and (spellAvailable == true));

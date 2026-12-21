@@ -2,6 +2,7 @@ local d3d8     = require('d3d8');
 local encoding = require('gdifonts.encoding');
 local ffi      = require('ffi');
 local gdi      = require('gdifonts.include');
+local Adaptive = require('adaptive');
 local EquipFirst = require('equipfirst');
 local updaters = {
     ['Ability']     = require('updaters.ability'),
@@ -69,10 +70,12 @@ function Element:New(hotkey, layout, hotkeyLabel)
 end
 
 function Element:Activate()
-    self.Activation = os.clock();
-    if (self.Binding ~= nil) then
+    local selected = self.Binding;
+    if self.Adaptive then selected = self.Adaptive:Select(true); end
+    if selected then
+        self.Activation = os.clock();
         local macroContainer = T{};
-        for _,entry in ipairs(EquipFirst.Macro(self.Binding)) do
+        for _,entry in ipairs(EquipFirst.Macro(selected)) do
             macroContainer:append(entry);
         end
         if #macroContainer > 0 then DoMacro:bind1(macroContainer):oncef(0); end
@@ -84,6 +87,7 @@ function Element:Bind()
 end
 
 function Element:Destroy()
+    if self.Adaptive then self.Adaptive:Destroy(); end
     self.Updater:Destroy();
 end
 
@@ -124,13 +128,40 @@ function Element:SetPosition(position)
     };
 end
 
+function Element:SetVisual(binding)
+    self.Visual, self.Icon, self.SkillchainAnimation = binding, nil, nil;
+    if (binding ~= nil) then
+        local tx = gTextureCache:GetTexture(binding.Image);
+        local dimensions = { Width = self.Layout.Icon.Width, Height=self.Layout.Icon.Height };
+        if tx and dimensions then
+            local preparedTexture = {};
+            preparedTexture.Texture = tx.Texture;
+            preparedTexture.Rect = ffi.new('RECT', { 0, 0, tx.Width, tx.Height });
+            preparedTexture.Scale = ffi.new('D3DXVECTOR2', { dimensions.Width / tx.Width, dimensions.Height / tx.Height });
+            self.Icon = preparedTexture;
+        end
+    end
+end
+
 function Element:UpdateBinding(binding)
+    if self.Adaptive then
+        self.Adaptive:Destroy();
+        self.Adaptive, self.State = nil, self.BaseState;
+    end
     if (self.Updater ~= nil) then
         self.Updater:Destroy();
     end
 
     self.Icon = nil;
     self.Binding = binding;
+    if binding and binding.ActionType == 'Adaptive' then
+        self.BaseState = self.State;
+        self.Adaptive = Adaptive.New(binding, updaters, self.State);
+        self.Updater = updaters.Empty:New();
+        self.Updater:Initialize(self);
+        self.Visual = nil;
+        return;
+    end
     local updater = updaters.Empty;
     self.State.Name = '';
     if (type(self.Binding) == 'table') then
@@ -148,28 +179,31 @@ function Element:UpdateBinding(binding)
     self.Updater = updater:New();
     self.Updater:Initialize(self, self.Binding);
 
-    if (self.Binding ~= nil) then
-        local tx = gTextureCache:GetTexture(self.Binding.Image);
-        local dimensions = { Width = self.Layout.Icon.Width, Height=self.Layout.Icon.Height };
-        if tx and dimensions then
-            local preparedTexture = {};
-            preparedTexture.Texture = tx.Texture;
-            preparedTexture.Rect = ffi.new('RECT', { 0, 0, tx.Width, tx.Height });
-            preparedTexture.Scale = ffi.new('D3DXVECTOR2', { dimensions.Width / tx.Width, dimensions.Height / tx.Height });
-            self.Icon = preparedTexture;
-        end
-    end
+    self:SetVisual(binding);
 end
 
 function Element:RenderIcon(sprite)
-    self.Updater:Tick();
+    if self.Adaptive then
+        local entry, active = self.Adaptive:Select(false);
+        local visual = (not self.Binding.FixedDisplay and entry) or self.Binding.Entries[1];
+        if self.Visual ~= visual then self:SetVisual(visual); end
+        self.State = active or self.BaseState;
+        if active then
+            self.State.Name = visual.Label;
+        else
+            self.State.Name, self.State.Cost, self.State.Recast = 'Unavailable', '', '';
+            self.State.Available, self.State.Ready, self.State.Skillchain = false, false, nil;
+        end
+    else
+        self.Updater:Tick();
+    end
 
     local positionX = self.PositionX;
     local positionY = self.PositionY;
     local layout = self.Layout;
 
     --Draw frame first..
-    if ((self.Binding) or (gSettings.ShowEmpty)) and (gSettings.ShowFrame) then
+    if ((self.Visual) or (gSettings.ShowEmpty)) and (gSettings.ShowFrame) then
         local component = layout.Textures.Frame;
         if component then
             vec_position.x = positionX + layout.Frame.OffsetX;
@@ -178,7 +212,7 @@ function Element:RenderIcon(sprite)
         end
     end
 
-    if (self.Binding == nil) then
+    if (self.Visual == nil) then
         return;
     end
 
@@ -205,7 +239,7 @@ function Element:RenderIcon(sprite)
             self.SkillchainAnimation = nil;
         end
         
-        if (gSettings.ShowSkillchainIcon) and (self.Binding.ShowSkillchainIcon) then
+        if (gSettings.ShowSkillchainIcon) and (self.Visual.ShowSkillchainIcon) then
             icon = layout.Textures[self.State.Skillchain.Name];
         end
     else
@@ -217,21 +251,21 @@ function Element:RenderIcon(sprite)
         vec_position.x = positionX + layout.Icon.OffsetX;
         vec_position.y = positionY + layout.Icon.OffsetY;
         local opacity = d3dwhite;
-        if (gSettings.ShowReadyPulse) and (self.Binding.ShowReadyPulse) and (self.State.Available) and (self.State.Ready) then
+        if (gSettings.ShowReadyPulse) and (self.Visual.ShowReadyPulse) and (self.State.Available) and (self.State.Ready) then
             local floor = gSettings.ReadyPulseMinAlpha or 0.45;
             if (floor < 0) then floor = 0; elseif (floor > 1) then floor = 1; end
             local hz = gSettings.ReadyPulseHz or 1.0;
             local wave = 0.5 + 0.5 * math.sin(os.clock() * hz * 2 * math.pi);
             local alpha = math.floor((floor + (1 - floor) * wave) * 255 + 0.5);
             opacity = d3d8.D3DCOLOR_ARGB(alpha, 255, 255, 255);
-        elseif (gSettings.ShowFade) and (self.Binding.ShowFade) and (not self.State.Ready) then
+        elseif (gSettings.ShowFade) and (self.Visual.ShowFade) and (not self.State.Ready) then
             opacity = layout.FadeOpacity;
         end
         sprite:Draw(icon.Texture, icon.Rect, icon.Scale, nil, 0.0, vec_position, opacity);
     end
 
     --Draw skillchain animation if applicable..
-    if (self.SkillchainAnimation) and (gSettings.ShowSkillchainAnimation) and (self.Binding.ShowSkillchainAnimation) then
+    if (self.SkillchainAnimation) and (gSettings.ShowSkillchainAnimation) and (self.Visual.ShowSkillchainAnimation) then
         local component = layout.SkillchainFrames[self.SkillchainAnimation.Frame];
         if component then
             vec_position.x = positionX + layout.Icon.OffsetX;
@@ -241,7 +275,7 @@ function Element:RenderIcon(sprite)
     end
 
     --Draw crossout if applicable..
-    if (gSettings.ShowCross) and (self.Binding.ShowCross) and (not self.State.Available) then
+    if (gSettings.ShowCross) and (self.Visual.ShowCross) and (not self.State.Available) then
         local component = layout.Textures.Cross;
         if component then
             vec_position.x = positionX + layout.Icon.OffsetX;
@@ -251,7 +285,7 @@ function Element:RenderIcon(sprite)
     end
 
     --Draw trigger if applicable..
-    if (gSettings.ShowTrigger) and (self.Binding.ShowTrigger) and (os.clock() < (self.Activation + gSettings.TriggerDuration)) then
+    if (gSettings.ShowTrigger) and (self.Visual.ShowTrigger) and (os.clock() < (self.Activation + gSettings.TriggerDuration)) then
         local component = layout.Textures.Trigger;
         if component then
             vec_position.x = positionX + layout.Icon.OffsetX;
@@ -262,7 +296,7 @@ function Element:RenderIcon(sprite)
 end
 
 function Element:RenderText(sprite)
-    if (self.Binding == nil) then
+    if (self.Visual == nil) then
         return;
     end
 
@@ -272,7 +306,7 @@ function Element:RenderText(sprite)
     --Draw text elements..
     for _,entry in ipairs(textOrder) do
         local setting = 'Show' .. entry;
-        if (gSettings[setting]) and (self.Binding[setting]) then
+        if (gSettings[setting]) and (self.Visual[setting]) then
             local obj = self.FontObjects[entry];
             if obj then
                 local text = self.State[entry];

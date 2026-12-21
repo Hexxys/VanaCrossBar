@@ -4,6 +4,8 @@ local d3d8_device = d3d8.get_device();
 local encoding = require('gdifonts.encoding');
 local ffi = require('ffi');
 local imgui = require('imgui');
+local Adaptive = require('adaptive');
+local Families = require('spellfamilies');
 local Catalog = require('bindcatalog');
 local EquipFirst = require('equipfirst');
 local header = { 1.0, 0.75, 0.55, 1.0 };
@@ -153,6 +155,7 @@ local function RefreshActions(kind)
 end
 
 Update.Type = function(kind)
+    state.Fresh = false;
     state.EquipFirst = false;
     state.ShowAll = false;
     state.Scanning = false;
@@ -164,6 +167,7 @@ Update.Type = function(kind)
 end
 
 Update.Action = function(newValue)
+    state.Fresh = false;
     local type = state.Combos.Type[state.Indices.Type];
     if not state.ActionResources[state.Indices.Action] then
         Update.Empty();
@@ -233,20 +237,18 @@ Update.Item = function(index)
     UpdateMacroImage();
 end
 
-Update.Spell = function(index)
-    local res = state.ActionResources[index];
+local function SpellDefaults(res)
     local name = encoding:ShiftJIS_To_UTF8(res.Name[1]);
-    if (bit.band(res.Targets, 0xFC) ~= 0) then
-        if (gSettings.DefaultSelectTarget) then
-            state.MacroText = { string.format('/ma \"%s\" <st>', name) };
-        else
-            state.MacroText = { string.format('/ma \"%s\" <t>', name) };
-        end
-    else
-        state.MacroText = { string.format('/ma \"%s\" <me>', name) };
+    local target = '<me>';
+    if bit.band(res.Targets, 0xFC) ~= 0 then
+        target = gSettings.DefaultSelectTarget and '<st>' or '<t>';
     end
-    state.MacroLabel = { name };
-    state.MacroImage = { string.format('spells/%u.png', res.Index) };
+    return name, string.format('/ma "%s" %s', name, target), string.format('spells/%u.png', res.Index);
+end
+
+Update.Spell = function(index)
+    local name, command, image = SpellDefaults(state.ActionResources[index]);
+    state.MacroText, state.MacroLabel, state.MacroImage = {command}, {name}, {image};
     state.CostOverride = { '' };
     UpdateMacroImage();
 end
@@ -289,25 +291,9 @@ local function GetBindResource()
     end
 end
 
-local function AttemptBind()
+local function ReadEntry()
     local bindResource = GetBindResource();
-    if (bindResource == nil) then
-        return false;
-    end
-
-    if (state.Combos.Type[state.Indices.Type] == 'Empty') then
-        if (state.Indices.Scope == 1) then
-            gBindings:BindGlobal(state.Hotkey, nil);
-        elseif (state.Indices.Scope == 2) then
-            gBindings:BindJob(state.Hotkey, nil);
-        elseif (state.Indices.Scope == 3) then
-            gBindings:BindPalette(state.Hotkey, nil);
-        else
-            return false;
-        end
-        return true;
-    end
-
+    if not bindResource or state.Combos.Type[state.Indices.Type] == 'Empty' then return nil; end
     local binding = {};
     binding.ActionType = state.Combos.Type[state.Indices.Type];
     if T{'Ability', 'Item', 'Spell', 'Trust', 'Weaponskill'}:contains(binding.ActionType) then
@@ -366,6 +352,25 @@ local function AttemptBind()
     binding.ShowSkillchainIcon = state.Components.SkillchainIcon;
     binding.ShowSkillchainAnimation = state.Components.SkillchainAnimation;
     binding.ShowHotkey = state.Components.Hotkey;
+    if state.Stack then binding.Fallback = Adaptive.Defaults(state.Fallback); end
+    return binding;
+end
+
+local function AttemptBind()
+    local binding = ReadEntry();
+    local stack = state.Stack;
+    if stack then
+        stack.entries[stack.index] = binding or false;
+        for i,entry in ipairs(stack.entries) do
+            if not entry or not entry.Macro or #entry.Macro == 0 then
+                stack.error = 'Choose an action and macro for row ' .. i .. '.';
+                return false;
+            end
+        end
+        binding = { ActionType='Adaptive', Entries=stack.entries, FixedDisplay=stack.fixed };
+    elseif not binding and state.Combos.Type[state.Indices.Type] ~= 'Empty' then
+        return false;
+    end
     if (state.Indices.Scope == 1) then
         gBindings:BindGlobal(state.Hotkey, binding);
     elseif (state.Indices.Scope == 2) then
@@ -463,6 +468,279 @@ function exposed:HandleButton(button, pressed)
     end
 end
 
+local function OpenEntry(macroState, macroButton, hotkey, binding, stack, scope)
+    if not binding then
+        state = {
+            IsOpen = { true },
+            SelectedIndex = 1,
+            Tab = 1,
+            ForceTab = 1,
+            MacroState = macroState,
+            MacroButton = macroButton,
+            Hotkey = hotkey,
+            ActionResources = T{},
+            Combos = {
+                ['Scope'] = T{ 'Global', 'Job', 'Palette' },
+                ['Type'] = T{ 'Ability', 'Command', 'Empty', 'Item', 'Spell', 'Trust', 'Weaponskill' },
+                ['Action'] = T{ },
+            },
+            Components = {
+                Cost = true,
+                Cross = true,
+                Fade = true,
+                Recast = true,
+                Name = true,
+                Trigger = true,
+                ReadyPulse = false,
+                SkillchainIcon = true,
+                SkillchainAnimation = true,
+                Hotkey = false,
+            },
+            Indices = {
+                ['Scope'] = 3,
+                ['Type'] = 1,
+            },
+            CostOverride = { '' },
+            MacroText = { '' },
+            MacroLabel = { '' },
+        };
+        if stack then
+            state.Stack, state.Indices.Scope, state.Indices.Type = stack, scope, 3;
+            state.Fallback = Adaptive.Defaults();
+            Update.Type('Empty');
+        else
+            Update.Type('Ability');
+            state.Fresh = true;
+        end
+        return;
+    end
+
+    state = {
+        IsOpen = { true },
+        SelectedIndex = 1,
+        MacroState = macroState,
+        MacroButton = macroButton,
+        Hotkey = hotkey,
+        Tab = 1,
+        ForceTab = 1,
+        ActionResources = T{},
+        Combos = {
+            ['Scope'] = T{ 'Global', 'Job', 'Palette' },
+            ['Type'] = T{ 'Ability', 'Command', 'Empty', 'Item', 'Spell', 'Trust', 'Weaponskill' },
+            ['Action'] = T{ },
+        },
+        Components = {
+            Cost = binding.ShowCost,
+            Cross = binding.ShowCross,
+            Fade = binding.ShowFade,
+            Recast = binding.ShowRecast,
+            Name = binding.ShowName,
+            Trigger = binding.ShowTrigger,
+            ReadyPulse = binding.ShowReadyPulse,
+            SkillchainIcon = binding.ShowSkillchainIcon,
+            SkillchainAnimation = binding.ShowSkillchainAnimation,
+            Hotkey = binding.ShowHotkey,
+        },
+        Indices = {
+            ['Scope'] = scope or binding.Scope
+        },
+        CostOverride = { '' },
+        MacroText = { '' },
+        Stack = stack,
+        Fallback = Adaptive.Defaults(binding.Fallback),
+        EquipFirst = binding.EquipFirst == true,
+        MacroLabel = { binding.Label },
+        MacroImage = { binding.Image }
+    };
+    UpdateMacroImage();
+
+    for index,entry in ipairs(state.Combos.Type) do
+        if (entry == binding.ActionType) then
+            state.Indices.Type = index;
+            if Setup[entry] then
+                Setup[entry](true);
+            else
+                LoadActions(entry, binding.Id);
+            end
+            break;
+        end
+    end
+
+    if (type(binding.CostOverride) == 'table') then
+        local output = '';
+        for _,item in ipairs(binding.CostOverride) do
+            if (output ~= '') then
+                output = output .. ',';
+            end
+            output = output .. tostring(item);
+        end
+        state.CostOverride = { output };
+    end
+
+    if (type(binding.Macro) == 'table') then
+        local output = '';
+        for _,line in ipairs(binding.Macro) do
+            if (output ~= '') then
+                output = output .. '\n';
+            end
+            output = output .. line;
+        end
+        state.MacroText = { output };
+    end
+end
+
+local function SelectEntry(stack, index)
+    stack.index, stack.error, stack.drag = index, nil, nil;
+    OpenEntry(state.MacroState, state.MacroButton, state.Hotkey,
+        stack.entries[index], stack, state.Indices.Scope);
+end
+
+local function Capture(stack)
+    stack.entries[stack.index] = ReadEntry() or false;
+end
+
+local function MoveEntry(stack, from, to)
+    if from == to or to < 1 or to > #stack.entries then return; end
+    Capture(stack);
+    table.insert(stack.entries, to, table.remove(stack.entries, from));
+    SelectEntry(stack, to);
+end
+
+local function AddFamily(stack, family)
+    local rows = {};
+    for _,id in ipairs(family.Ids) do
+        local res = AshitaCore:GetResourceManager():GetSpellById(id);
+        if not res then stack.error = 'Spell data unavailable.'; return; end
+        local name, command, image = SpellDefaults(res);
+        rows[#rows+1] = {
+            ActionType='Spell', Id=id, Macro=T{command}, Label=name, Image=image,
+            ShowCost=true, ShowCross=true, ShowFade=true, ShowRecast=true, ShowName=true,
+            ShowTrigger=true, ShowSkillchainIcon=true, ShowSkillchainAnimation=true,
+        };
+    end
+    Capture(stack);
+    -- Expanding an existing tier keeps its custom macro and appearance.
+    local first = stack.index;
+    local current = stack.entries[first];
+    local replace = not current;
+    if current and current.ActionType == 'Spell' then
+        for i,row in ipairs(rows) do
+            if row.Id == current.Id then
+                rows[i], replace = current, true;
+                break;
+            end
+        end
+    end
+    if replace then table.remove(stack.entries, first);
+    else first = #stack.entries + 1; end
+    for i,entry in ipairs(rows) do table.insert(stack.entries, first+i-1, entry); end
+    SelectEntry(stack, first);
+end
+
+local function FamilyPicker(stack)
+    if imgui.Button('Add spell family') then
+        stack.filter[1] = '';
+        imgui.OpenPopup('##family');
+    end
+    imgui.ShowHelp('Expand the selected spell or add a new family, highest tier first. Includes unlearned spells.');
+    if imgui.BeginPopup('##family') then
+        imgui.InputTextWithHint('##familyfilter', 'Find a spell family', stack.filter, 64, 0);
+        local query = stack.filter[1]:lower();
+        imgui.BeginChild('##familylist', { 235, 210 }, 0);
+        local chosen;
+        for _,family in ipairs(Families.List()) do
+            if family.Name:lower():find(query,1,true) and imgui.Selectable(family.Name .. ' (' .. #family.Ids .. ')', false) then
+                chosen = family;
+            end
+        end
+        imgui.EndChild();
+        if chosen then AddFamily(stack, chosen); imgui.CloseCurrentPopup(); end
+        imgui.EndPopup();
+    end
+end
+
+local fields = {
+    Spell={Job=true,Level=true,Unknown=true,Cost=true,Recast=true,Buff=true},
+    Item={Job=true,Level=true,Missing=true,Recast=true},
+    Ability={Unknown=true,Cost=true,Recast=true},
+    Weaponskill={Unknown=true,Cost=true},
+    Trust={Unknown=true,Cost=true,Recast=true},
+    Command={Cost=true},
+};
+local function PriorityPanel(stack)
+    imgui.BeginChild('##priorities', { 302, 505 }, ImGuiChildFlags_Borders);
+    imgui.TextColored(header, 'Priority  /  first match wins');
+    imgui.TextWrapped('Select a row to edit it on the left. Drag :: to reorder.');
+    stack.context = stack.context or {};
+    if Adaptive.Context(stack.context) then
+        imgui.TextColored(activeHeader, string.format('Main Lv.%d   Sub Lv.%d',
+            stack.context.MainJobLevel, stack.context.SubJobLevel));
+    else
+        imgui.TextColored(header, 'Waiting for job data');
+    end
+    local selectRow, target;
+    imgui.BeginChild('##rows', { 0, 146 }, ImGuiChildFlags_Borders);
+    for i,entry in ipairs(stack.entries) do
+        imgui.PushID('priority' .. i);
+        imgui.Button('::');
+        if imgui.IsItemActive() and imgui.IsMouseDragging(0) then stack.drag = i; end
+        local hovered = imgui.IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+        imgui.SameLine();
+        local name = entry and entry.Label or '';
+        if i == stack.index then name = state.MacroLabel and state.MacroLabel[1] or ''; end
+        if name == '' then
+            name = i == stack.index and state.Combos.Type[state.Indices.Type] or (entry and entry.ActionType or 'Empty');
+        end
+        if imgui.Selectable(string.format('%d. %s', i, name), i == stack.index) then selectRow = i; end
+        if hovered or imgui.IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) then target = i; end
+        imgui.PopID();
+    end
+    imgui.EndChild();
+    if stack.drag and not imgui.IsMouseDown(0) then
+        if target then MoveEntry(stack, stack.drag, target); end
+        stack.drag = nil;
+    elseif selectRow and selectRow ~= stack.index then
+        Capture(stack);
+        SelectEntry(stack, selectRow);
+    end
+    if imgui.Button('Up') then MoveEntry(stack, stack.index, stack.index-1); end
+    imgui.SameLine();
+    if imgui.Button('Down') then MoveEntry(stack, stack.index, stack.index+1); end
+    imgui.SameLine();
+    if imgui.Button('Remove') then
+        table.remove(stack.entries, stack.index);
+        if #stack.entries == 0 then stack.entries[1] = false; end
+        SelectEntry(stack, math.min(stack.index, #stack.entries));
+    end
+    if imgui.Button('Add action') then
+        Capture(stack);
+        if stack.entries[stack.index] then
+            stack.entries[#stack.entries+1] = false;
+            SelectEntry(stack, #stack.entries);
+        else
+            stack.error = 'Choose an action on the left first.';
+        end
+    end
+    imgui.SameLine();
+    FamilyPicker(stack);
+    imgui.Separator();
+    if imgui.Checkbox('Follow action icon and label', {not stack.fixed}) then stack.fixed = not stack.fixed; end
+    imgui.ShowHelp('Off keeps the first row icon and label. Costs and recasts always follow the selected action.');
+    imgui.TextColored(header, 'Row ' .. stack.index .. '  /  use next when');
+    local kind = state.Combos.Type[state.Indices.Type];
+    for _,rule in ipairs(Adaptive.Rules) do
+        local key = rule[1];
+        local equipmentRule = kind == 'Item' and (key == 'Level' or key == 'Job');
+        if fields[kind] and fields[kind][key] and (not equipmentRule or EquipFirst.Supports(GetBindResource()))
+            and imgui.Checkbox(rule[2], {state.Fallback[key]}) then
+            state.Fallback[key] = not state.Fallback[key];
+        end
+    end
+    if kind == 'Command' then imgui.TextWrapped('Commands match any job. Place a general fallback last.'); end
+    if stack.error then imgui.TextWrapped(stack.error); end
+    imgui.EndChild();
+end
+
 function exposed:Render()
     if (state.RepeatButton ~= nil) and (os.clock() > (state.RepeatTime + state.RepeatDelay)) then
         self:HandleButton(state.RepeatButton, true);
@@ -471,6 +749,20 @@ function exposed:Render()
     if (state.IsOpen[1]) then
         if (imgui.Begin(string.format('%s v%s Binding', addon.name, addon.version), state.IsOpen, ImGuiWindowFlags_AlwaysAutoResize)) then
             imgui.BeginGroup();
+            if imgui.Checkbox('Adaptive binding', {state.Stack ~= nil}) then
+                if state.Stack then
+                    state.Stack = nil;
+                else
+                    local stack = { entries={false}, index=1, filter={''} };
+                    if state.Fresh then
+                        SelectEntry(stack, 1);
+                    else
+                        state.Stack, state.Fallback = stack, Adaptive.Defaults();
+                        Capture(stack);
+                    end
+                end
+            end
+            imgui.ShowHelp('Bind saves the priority list. Turn off to bind only the selected row.');
             if imgui.BeginTabBar('##TabBar', ImGuiTabBarFlags_NoCloseWithMiddleMouseButton) then
 
                 if imgui.BeginTabItem('Binding##BindingTab', 0, (state.ForceTab == 1) and 6 or 4) then
@@ -517,13 +809,13 @@ function exposed:Render()
                     end
                     imgui.TextColored(header, 'Macro');
                     if (state.MacroText ~= nil) then
-                        imgui.InputTextMultiline('##MacroText', state.MacroText, 4096, { 237, 116  });
+                        if imgui.InputTextMultiline('##MacroText', state.MacroText, 4096, { 237, 116 }) then state.Fresh = false; end
                     else
                         imgui.Text('N/A');
                     end
                     imgui.TextColored(header, 'Label');
                     if (state.MacroLabel ~= nil) then
-                        imgui.InputText('##MacroLabel', state.MacroLabel, 32);
+                        if imgui.InputText('##MacroLabel', state.MacroLabel, 32) then state.Fresh = false; end
                     else
                         imgui.Text('N/A');
                     end
@@ -605,6 +897,10 @@ function exposed:Render()
             end
             imgui.EndGroup();
 
+            if state.Stack then
+                imgui.SameLine();
+                PriorityPanel(state.Stack);
+            end
             if imgui.Button('Cancel', { 60, 0 }) then
                 state.IsOpen[1] = false;
             end
@@ -642,114 +938,12 @@ function exposed:Show(macroState, macroButton)
         return;
     end
     local binding = square.Binding;
-    if (binding == nil) then
-        state = {
-            IsOpen = { true },
-            SelectedIndex = 1,
-            Tab = 1,
-            ForceTab = 1,
-            MacroState = macroState,
-            MacroButton = macroButton,
-            Hotkey = hotkey,
-            ActionResources = T{},
-            Combos = {
-                ['Scope'] = T{ 'Global', 'Job', 'Palette' },
-                ['Type'] = T{ 'Ability', 'Command', 'Empty', 'Item', 'Spell', 'Trust', 'Weaponskill' },
-                ['Action'] = T{ },
-            },
-            Components = {
-                Cost = true,
-                Cross = true,
-                Fade = true,
-                Recast = true,
-                Name = true,
-                Trigger = true,
-                ReadyPulse = false,
-                SkillchainIcon = true,
-                SkillchainAnimation = true,
-                Hotkey = false,
-            },
-            Indices = {
-                ['Scope'] = 3,
-                ['Type'] = 1,
-            },
-            CostOverride = { '' },
-            MacroText = { '' },
-            MacroLabel = { '' },
-        };
-        Update.Type('Ability');
-        return;
-    end
-
-    state = {
-        IsOpen = { true },
-        SelectedIndex = 1,
-        MacroState = macroState,
-        MacroButton = macroButton,
-        Hotkey = hotkey,
-        Tab = 1,
-        ForceTab = 1,
-        ActionResources = T{},
-        Combos = {
-            ['Scope'] = T{ 'Global', 'Job', 'Palette' },
-            ['Type'] = T{ 'Ability', 'Command', 'Empty', 'Item', 'Spell', 'Trust', 'Weaponskill' },
-            ['Action'] = T{ },
-        },
-        Components = {
-            Cost = binding.ShowCost,
-            Cross = binding.ShowCross,
-            Fade = binding.ShowFade,
-            Recast = binding.ShowRecast,
-            Name = binding.ShowName,
-            Trigger = binding.ShowTrigger,
-            ReadyPulse = binding.ShowReadyPulse,
-            SkillchainIcon = binding.ShowSkillchainIcon,
-            SkillchainAnimation = binding.ShowSkillchainAnimation,
-            Hotkey = binding.ShowHotkey,
-        },
-        Indices = {
-            ['Scope'] = binding.Scope
-        },
-        CostOverride = { '' },
-        MacroText = { '' },
-        EquipFirst = binding.EquipFirst == true,
-        MacroLabel = { binding.Label },
-        MacroImage = { binding.Image }
-    };
-    UpdateMacroImage();
-    
-    for index,entry in ipairs(state.Combos.Type) do
-        if (entry == binding.ActionType) then
-            state.Indices.Type = index;
-            if Setup[entry] then
-                Setup[entry](true);
-            else
-                LoadActions(entry, binding.Id);
-            end
-            break;
-        end
-    end
-
-    if (type(binding.CostOverride) == 'table') then
-        local output = '';
-        for _,item in ipairs(binding.CostOverride) do
-            if (output ~= '') then
-                output = output .. ',';
-            end
-            output = output .. tostring(item);
-        end
-        state.CostOverride = { output };
-    end
-
-    if (type(binding.Macro) == 'table') then
-        local output = '';
-        for _,line in ipairs(binding.Macro) do
-            if (output ~= '') then
-                output = output .. '\n';
-            end
-            output = output .. line;
-        end
-        state.MacroText = { output };
+    if binding and binding.ActionType == 'Adaptive' then
+        local stack = { entries={}, index=1, filter={''}, fixed=binding.FixedDisplay };
+        for i,entry in ipairs(binding.Entries) do stack.entries[i] = entry; end
+        OpenEntry(macroState, macroButton, hotkey, stack.entries[1], stack, binding.Scope);
+    else
+        OpenEntry(macroState, macroButton, hotkey, binding);
     end
 end
 

@@ -13,9 +13,31 @@ local function WriteBinding(writer, depth, hotkey, binding)
     local pad1 = string.rep(' ', depth);
     local pad2 = string.rep(' ', depth + 4);
     local pad3 = string.rep(' ', depth + 8);
-    writer:write(string.format('%s[%q] = {\n', pad1, hotkey));
+    if hotkey then
+        writer:write(string.format('%s[%q] = {\n', pad1, hotkey));
+    else
+        writer:write(pad1 .. '{\n');
+    end
     depth = depth + 4;
     writer:write(string.format('%sActionType              = \'%s\',\n', pad2, binding.ActionType));
+    if binding.ActionType == 'Adaptive' then
+        if binding.FixedDisplay then writer:write(pad2 .. 'FixedDisplay = true,\n'); end
+        writer:write(pad2 .. 'Entries = {\n');
+        for _,entry in ipairs(binding.Entries) do
+            WriteBinding(writer, depth + 4, nil, entry);
+        end
+        writer:write(pad2 .. '},\n' .. pad1 .. '},\n');
+        return;
+    end
+    if binding.Fallback then
+        writer:write(pad2 .. 'Fallback = { ');
+        for _,key in ipairs({'Job','Level','Unknown','Missing','Cost','Recast','Buff'}) do
+            if binding.Fallback[key] ~= nil then
+                writer:write(key .. ' = ' .. (binding.Fallback[key] and 'true' or 'false') .. ', ');
+            end
+        end
+        writer:write('},\n');
+    end
     if T{'Ability', 'Item', 'Spell', 'Trust', 'Weaponskill'}:contains(binding.ActionType) then
         writer:write(string.format('%sId                      = %u,\n', pad2, binding.Id));
     end

@@ -95,6 +95,8 @@ function Updater:Tick()
     local spellKnown                  = player:HasSpell(self.Resource)
     local spellCostDisplay, costMet   = self:CostFunction();    
 
+    self.State.Cooling = not recastReady;
+    self.State.CostMissing = not costMet;
     self.State.Available = spellKnown;
     self.State.Cost = spellCostDisplay;
     self.State.Ready = ((costMet == true) and (recastReady == true));
