@@ -14,7 +14,7 @@ local updaters = {
     ['Weaponskill'] = require('updaters.weaponskill'),
 };
 
-local function DoMacro(macro)
+local function RunMacro(macro)
     for _,line in ipairs(macro) do
         local command, waitTime;
         if (string.sub(line, 1, 6) == '/wait ') then
@@ -42,6 +42,12 @@ local function DoMacro(macro)
             end
         end
     end
+end
+
+local function DoMacro(macro)
+    local ok,err=pcall(RunMacro,macro)
+    if gController then gController.RunningMacros=math.max(0,(gController.RunningMacros or 1)-1) end
+    if not ok then Error(tostring(err)) end
 end
 
 local Element = {};
@@ -78,7 +84,10 @@ function Element:Activate()
         for _,entry in ipairs(EquipFirst.Macro(selected)) do
             macroContainer:append(entry);
         end
-        if #macroContainer > 0 then DoMacro:bind1(macroContainer):oncef(0); end
+        if #macroContainer > 0 then
+            if gController then gController.RunningMacros=(gController.RunningMacros or 0)+1 end
+            DoMacro:bind1(macroContainer):oncef(0)
+        end
     end
 end
 

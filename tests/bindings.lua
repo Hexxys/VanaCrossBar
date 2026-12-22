@@ -82,7 +82,13 @@ gTextureCache = { GetTexture = noop };
 gSingleDisplay = { GetElementByMacro = function() return { Binding = saved }; end, UpdateBindings = noop };
 gSettings = {};
 addon = { name = 'test', version = 'test' };
+local output
+package.loaded.configfiles={replace=function(_,data) output=data end}
+ashita={fs={exists=function() return false end,create_directory=noop}}
+AshitaCore.GetInstallPath=function() return 'fixture/' end
+resources.GetString=function() return 'SMN' end
 gBindings = require('bindings');
+gBindings:LoadDefaults('Test',100,15)
 local gui = require('bindinggui');
 local function frame(list, select, toggle, filter)
     combo, choice, check, search, current = list, select, toggle, filter, nil;
@@ -104,12 +110,7 @@ frame(nil, nil, 'Show all');
 assert(current == true);
 
 -- Capture the real palette serializer in memory and reload the saved table.
-local original, output = io.open, '';
-io.open = function()
-    return { write = function(_, line) output = output .. line; end, close = noop };
-end
 frame(nil, 'Bind');
-io.open = original;
 saved = assert(loadstring(output))().Palettes[1].Bindings['RTLT2:1'];
 assert(saved.EquipFirst and saved.Id == 60000 and saved.Macro[1] == '/item "Warp Cudgel" <me>');
 saved.Scope = 3;
@@ -191,11 +192,7 @@ function preview:AddRectFilled(a,b) self.row = active or 'drawn'; assert(a[1]==1
 function preview:AddLine(a,b) self.edge = a[2]; assert(a[2]==b[2]); end
 local function saveList(scope)
     output = '';
-    io.open = function()
-        return { write=function(_,line) output=output..line; end, close=noop };
-    end
     frame(nil,'Bind');
-    io.open=original;
     assert(not gui:GetActive());
     local loaded=assert(loadstring(output))();
     local list = scope==1 and loaded or scope==2 and loaded.Default or loaded.Palettes[1].Bindings;
@@ -281,3 +278,15 @@ frame(nil,'Fire (4)');
 saved=saveList(3);
 assert(#saved.Entries==4 and saved.Entries[3].Macro[1]=='/echo custom Fire II');
 print('Adaptive editor, drag ordering, families, all scopes, cancellation and conversion passed.');
+
+local staged
+local last=output
+gui:EditPalette(1,1,saved,'BLM / Test',function(value) staged=value end)
+frame(nil,'Bind')
+assert(staged and staged.ActionType=='Adaptive' and output==last)
+gui:EditPalette(2,1,nil,'BLM / Test',function(value) staged=value end)
+frame('##Action Type','Command')
+frame('##paletteCommands','/vcb home')
+frame(nil,'Bind')
+assert(staged.ActionType=='Command' and staged.Macro[1]=='/vcb home' and output==last)
+print('Detached slot editor and controller shortcut passed.')

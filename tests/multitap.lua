@@ -81,6 +81,7 @@ end
 
 gSettings.MaxTapLayers = 3;
 tap('L', 1);
+assert(gController:Busy(now) and not gController:Busy(now+gSettings.TapTimer))
 tap('L', 5);
 tap('L', 7);
 press('L', 7);
@@ -151,6 +152,8 @@ chord('R','L',3); lift();
 chord('R','L',3); lift();
 gSettings.MaxComboLayers = 2;
 chord('L','R',3); lift();
+assert(gController:Busy(now))
+
 chord('R','L',201); lift();
 chord('R','L',201);
 press('A',201);

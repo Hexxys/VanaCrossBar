@@ -92,9 +92,14 @@ local function ShouldHide()
     return false;
 end
 
+local mouseDown
 ashita.events.register('d3d_present', 'd3d_present_cb', function ()
     player:UpdateBLUSpells();
     gController:Tick();    
+    if gBindings.Tick then
+        local now=os.clock()
+        gBindings:Tick(now,mouseDown or gController:Busy(now) or gBindingGUI:GetActive() or gConfigGUI:Editing())
+    end
     gConfigGUI:Render();
     gBindingGUI:Render();
 
@@ -132,7 +137,6 @@ ashita.events.register('d3d_present', 'd3d_present_cb', function ()
     renderTarget:Render(macroState, halfDouble);
 end);
 
-local mouseDown;
 ashita.events.register('mouse', 'mouse_cb', function (e)
     if (renderTarget ~= nil) then
         renderTarget:HandleMouse(e);

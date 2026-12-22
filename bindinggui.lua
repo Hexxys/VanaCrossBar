@@ -11,6 +11,7 @@ local EquipFirst = require('equipfirst');
 local header = { 1.0, 0.75, 0.55, 1.0 };
 local activeHeader = { 0.5, 1.0, 0.5, 1.0 };
 local state = { IsOpen={ false } };
+local draftEdit
 local wsmap = require('resources.wsmap');
 local Setup = {};
 local Update = {};
@@ -372,16 +373,19 @@ local function AttemptBind()
     elseif not binding and state.Combos.Type[state.Indices.Type] ~= 'Empty' then
         return false;
     end
+    if draftEdit then
+        draftEdit.save(binding)
+        return true
+    end
     if (state.Indices.Scope == 1) then
-        gBindings:BindGlobal(state.Hotkey, binding);
+        return gBindings:BindGlobal(state.Hotkey, binding) ~= false;
     elseif (state.Indices.Scope == 2) then
-        gBindings:BindJob(state.Hotkey, binding);
+        return gBindings:BindJob(state.Hotkey, binding) ~= false;
     elseif (state.Indices.Scope == 3) then
-        gBindings:BindPalette(state.Hotkey, binding);
+        return gBindings:BindPalette(state.Hotkey, binding) ~= false;
     else
         return false;
     end
-    return true;
 end
 
 local exposed = {};
@@ -402,6 +406,7 @@ function exposed:GetMacroState()
 end
 
 function exposed:HandleButton(button, pressed)
+    if draftEdit and state.SelectedIndex==1 and (button=='BindingNext' or button=='BindingPrevious') then return end
     if (pressed) then
         if (button == state.RepeatButton) then
             if (state.RepeatDelay > 0.05) then
@@ -817,8 +822,14 @@ function exposed:Render()
                     imgui.Text(Combos.GetStateName(state.MacroState));
                     imgui.TextColored(header, 'Macro Button');
                     imgui.Text(buttonText[state.MacroButton]); 
-                    ComboBox('Scope', 'Scope', state.SelectedIndex == 1 and activeHeader or header);
-                    imgui.ShowHelp('Determines how wide the binding will apply.  Job binds are used to fill empty slots in palette binds, then global binds are used to fill any remaining empty slots.');
+                    if draftEdit then
+                        imgui.TextColored(header,'Palette override')
+                        imgui.TextUnformatted(draftEdit.label)
+                        imgui.ShowHelp('Bind updates the draft. Empty removes the override. Save job to apply.')
+                    else
+                        ComboBox('Scope', 'Scope', state.SelectedIndex == 1 and activeHeader or header);
+                        imgui.ShowHelp('Determines how wide the binding will apply.  Job binds are used to fill empty slots in palette binds, then global binds are used to fill any remaining empty slots.');
+                    end
                     ComboBox('Action Type', 'Type', state.SelectedIndex == 2 and activeHeader or header);
                     local kind = state.Combos.Type[state.Indices.Type];
                     if (#state.Combos.Action > 0) then
@@ -848,6 +859,20 @@ function exposed:Render()
                             state.EquipFirst = not state.EquipFirst;
                         end
                         imgui.ShowHelp('Equip a ready copy first, then press again after the equip delay to run the macro. For charged items, Cost shows the selected copy\'s remaining charges.');
+                    end
+                    if kind=='Command' and imgui.BeginCombo('##paletteCommands','Palette shortcut...') then
+                        local shortcuts={'home','pin','unpin','auto on','auto off','palette next','palette previous','palette last','why'}
+                        local pages=draftEdit and draftEdit.pages or select(3,gBindings:Current()).Palettes
+                        for _,page in ipairs(pages) do
+                            table.insert(shortcuts,'palette change "'..page.Name..'"')
+                            table.insert(shortcuts,'pin "'..page.Name..'"')
+                        end
+                        for _,cmd in ipairs(shortcuts) do
+                            if imgui.Selectable('/vcb '..cmd,false) then
+                                state.MacroText,state.MacroLabel,state.Fresh={'/vcb '..cmd},{cmd},false
+                            end
+                        end
+                        imgui.EndCombo()
                     end
                     imgui.TextColored(header, 'Macro');
                     if (state.MacroText ~= nil) then
@@ -978,7 +1003,7 @@ function exposed:Render()
         end
         imgui.End();
     end
-    if (state.IsOpen[1] == false) then
+    if draftEdit or (state.IsOpen[1] == false) then
         self.ForceDisplay = nil;
     else
         self.ForceDisplay = gSingleDisplay;
@@ -986,8 +1011,15 @@ function exposed:Render()
     end
 end
 
-function exposed:Show(macroState, macroButton)
-    local square = gSingleDisplay:GetElementByMacro(macroState, macroButton);
+function exposed:EditPalette(layer,button,binding,label,save,pages)
+    local entry=require('palettes').copy(binding)
+    if entry then entry.Scope=3 end
+    self:Show(layer,button,{Binding=entry,save=save,label=label,pages=pages})
+end
+
+function exposed:Show(macroState, macroButton, draft)
+    draftEdit=draft
+    local square = draft or gSingleDisplay:GetElementByMacro(macroState, macroButton);
     if square == nil then
         state = { IsOpen = { false } };
         return;

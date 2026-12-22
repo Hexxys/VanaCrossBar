@@ -102,7 +102,7 @@ local shown = setmetatable({}, { __mode='k' });
 function Adaptive:Select(activate)
     local ok, entry, state = pcall(Resolve, self);
     if not ok then
-        if not self.failed then print('[tCrossBar] Adaptive binding unavailable: ' .. tostring(entry)); end
+        if not self.failed then print('[VanaCrossBar] Adaptive binding unavailable: ' .. tostring(entry)); end
         self.failed = true;
         entry, state = nil, nil;
     else
