@@ -286,41 +286,78 @@ local function summary(r)
     return (r.Enabled==false and '[Off] ' or '')..'Use '..r.Target..' when '..table.concat(terms,r.Any and ' OR ' or ' AND ')
 end
 local function editConditions(r)
-    local remove
+    local remove,changed
     for i,c in ipairs(r.Conditions) do
         im.PushID('condition'..i)
         local pick=combo('field',P.labels[c.Field],fields,145)
         if pick then
             for _,k in ipairs(P.fields) do
-                if P.labels[k]==pick then c.Field,c.Op,c.Value=k,'is',defaults[k]; dirty() end
+                if P.labels[k]==pick then c.Field,c.Op,c.Value=k,'is',defaults[k]; changed=true end
             end
         end
         line()
         local op=combo('op',c.Op,P.numeric[c.Field] and {'is','is not','<','<=','>','>='} or {'is','is not'},85)
-        if op then c.Op=op; dirty() end
+        if op then c.Op=op; changed=true end
         line()
         local v=value(c.Field,c.Value)
-        if v~=nil then c.Value=v; dirty() end
+        if v~=nil then c.Value=v; changed=true end
         line(); if button('-##remove',#r.Conditions==1) then remove=i end
         im.PopID()
     end
-    if remove then table.remove(r.Conditions,remove); dirty() end
+    if remove then table.remove(r.Conditions,remove); changed=true end
     if button('+ Condition') then
         table.insert(r.Conditions,{Field='Engaged',Op='is',Value=true})
-        dirty()
+        changed=true
     end
+    return changed
+end
+
+local function beginPreset(job,ctx)
+    d.suggestions=P.suggest(job,d.template,ctx,zoneName)
+    d.create,d.exclude=false,false
+    d.presetOptions={IgnoreLegacy=job.Switching.IgnoreLegacy}
+end
+
+-- Compare the underlying conditions, independent of display text and zone names.
+local function sameRule(a,b)
+    if a.Target~=b.Target or a.Enabled==false or (not not a.Any)~=(not not b.Any)
+        or #a.Conditions~=#b.Conditions then return false end
+    for i,c in ipairs(a.Conditions) do
+        local other=b.Conditions[i]
+        if c.Field~=other.Field or c.Op~=other.Op or c.Value~=other.Value then return false end
+    end
+    return true
+end
+
+local function presetPlan(job,many)
+    local cfg=job.Switching
+    local additions,skip,duplicates={},{},0
+    for _,r in ipairs(d.suggestions) do
+        local target=r.Target or (d.create and not r.skip and r.Suggested)
+        if target then
+            local page=P.find(job,target)
+            if many and d.exclude and page and page.Cycle~=false then skip[page]=true end
+            local candidate={Target=page and page.Name or target,Conditions=r.Conditions,Any=r.Any}
+            local exists=false
+            for _,existing in ipairs(cfg.Rules) do
+                if sameRule(existing,candidate) then exists=true; break end
+            end
+            if exists then duplicates=duplicates+1 else table.insert(additions,candidate) end
+        end
+    end
+    return additions,skip,duplicates
 end
 
 local function templates(job,ctx)
-    title('Rule preset'); line()
+    title('Preset preview'); line()
     local pick=combo('template',P.templates[d.template],P.templates,218)
     if pick then
         for i,name in ipairs(P.templates) do if name==pick then d.template=i end end
-        d.suggestions=nil
+        beginPreset(job,ctx)
     end
-    line()
-    if button('Preview preset') then d.suggestions=P.suggest(job,d.template,ctx,zoneName); d.create=false end
-    if not d.suggestions then return end
+    local cfg=job.Switching
+    local rules=cfg.Rules
+    im.TextWrapped('New rules go at the bottom of your list. Existing rules keep their priority.')
     if #d.suggestions==0 then
         im.TextWrapped('No town names matched the client. Add a Zone rule manually.')
         if button('Cancel preset') then d.suggestions=nil end
@@ -329,7 +366,6 @@ local function templates(job,ctx)
     local many=d.template<=2
     local choices=names(job)
     table.insert(choices,1,'(Skip)')
-    local count=0
     if many then
         toggle('Create missing palettes',d,'create')
         text(d.template==1 and 'Avatar' or 'Subjob'); im.SameLine(190,0); text('Switch to palette')
@@ -353,42 +389,37 @@ local function templates(job,ctx)
             if not r.skip then r.Target=name end
         end
         if not many then toggle('Create '..r.Suggested,d,'create') end
-        if r.Target or (d.create and not r.skip) then count=count+1 end
         im.PopID()
     end
     if many then im.EndChild() end
     if many then toggle('Skip mapped palettes in Next / Previous',d,'exclude') end
     if d.template==1 then
-        im.TextWrapped('With no pet, the starting palette applies unless another rule matches. If a gear script also changes palettes, use the filter below.')
-        if toggle('Ignore /tc palette change during automatic switching',job.Switching,'IgnoreLegacy') then dirty() end
+        im.TextWrapped('Without a pet, other rules still apply before the starting palette.')
+        toggle('Ignore /tc palette change during automatic switching',d.presetOptions,'IgnoreLegacy')
+        im.ShowHelp('Use this if a gear script also changes palettes. This affects the whole job.')
     end
-    text(count..' mapped. Adds new rules at the end and turns on automatic switching.')
-    if button('Add preset',count==0) then
-        local rules=job.Switching.Rules
-        d.rule=#rules+1
-        for _,r in ipairs(d.suggestions) do
-            if not r.Target and d.create and not r.skip then
-                local page=P.find(job,r.Suggested)
-                if not page then
-                    page={Name=r.Suggested,Bindings={},Cycle=not many}
-                    table.insert(job.Palettes,page)
-                end
-                r.Target=page.Name
+    local additions,skip,duplicates=presetPlan(job,many)
+    local n=#additions
+    local options=next(skip)~=nil or not cfg.On or d.presetOptions.IgnoreLegacy~=cfg.IgnoreLegacy
+    local disabled=n==0 and (duplicates==0 or not options)
+    if n+duplicates==0 then
+        im.TextWrapped('Choose a palette or create one to add a rule.')
+    else
+        text(n..(n==1 and ' new rule' or ' new rules')..'    '..duplicates..' already in your list')
+        if not cfg.On then im.TextColored(amber,'This will turn on automatic switching when you save.') end
+    end
+    if button(n==0 and duplicates>0 and 'Apply settings' or 'Add to list',disabled) then
+        if n>0 then d.rule,d.scroll=#rules+1,'rules' end
+        for _,r in ipairs(additions) do
+            if not P.find(job,r.Target) then
+                table.insert(job.Palettes,{Name=r.Target,Bindings={},Cycle=not many})
             end
-            if r.Target then
-                r.Suggested,r.skip=nil,nil
-                if d.exclude and many then P.find(job,r.Target).Cycle=false end
-                local exists=false
-                for _,existing in ipairs(rules) do
-                    if summary(existing)==summary(r) then exists=true; break end
-                end
-                if not exists then table.insert(rules,r) end
-            end
+            table.insert(rules,r)
         end
-        d.rule=math.min(d.rule,#rules)
-        job.Switching.On=true
+        for page in pairs(skip) do page.Cycle=false end
+        cfg.IgnoreLegacy=d.presetOptions.IgnoreLegacy
+        cfg.On=true
         d.suggestions=nil
-        d.scroll='rules'
         dirty()
     end
     line()
@@ -397,6 +428,7 @@ end
 
 local function rules(job,ctx)
     local cfg=job.Switching
+    if d.suggestions then templates(job,ctx); return end
     if toggle('Switch palettes automatically',cfg,'On') then dirty() end
     if cfg.On then
         im.TextWrapped('The first matching rule picks the palette. If none match, the starting palette is used.')
@@ -408,13 +440,17 @@ local function rules(job,ctx)
     if pick then cfg.Home=pick; dirty() end
     im.ShowHelp('Used when you switch to this job and when no rule matches.')
     sep()
-    templates(job,ctx)
-    if d.suggestions then return end
-    sep()
-    title('Switching rules'); line(); im.TextColored(quiet,'Checked from top to bottom. Drag :: to reorder.')
     local list=cfg.Rules
+    title('Switching rules'); line(); im.TextColored(quiet,'First match wins. Drag :: to change priority.')
+    if button('+ Add custom rule') then
+        table.insert(list,P.rule('Engaged',true,cfg.Home))
+        d.rule=#list; d.scroll='rules'; dirty()
+    end
+    line()
+    if button('+ Add from preset') then beginPreset(job,ctx) end
+    line(); im.TextColored(quiet,'Presets add editable rules to this list.')
     if #list==0 then
-        im.TextWrapped('No rules yet. Preview a preset or add a rule to choose a palette for a specific situation.')
+        im.TextWrapped('No rules yet. The starting palette applies until you choose another one.')
     else
         d.rule=ordered('rules',list,d.rule,summary,119)
         line()
@@ -423,11 +459,6 @@ local function rules(job,ctx)
             d.rule=math.max(1,math.min(d.rule,#list))
             dirty()
         end
-        line()
-    end
-    if button('+ Add rule') then
-        table.insert(list,P.rule('Engaged',true,cfg.Home))
-        d.rule=#list; d.scroll='rules'; dirty()
     end
     local r=list[d.rule]
     if r then
@@ -439,7 +470,7 @@ local function rules(job,ctx)
         line(); text('Switch to'); line()
         local target=combo('target',r.Target,names(job),160)
         if target then r.Target=target; dirty() end
-        editConditions(r)
+        if editConditions(r) then dirty() end
     end
     sep()
     if im.CollapsingHeader('Advanced switching options',0) then
@@ -558,7 +589,7 @@ function M.render(tab)
     line()
     if button('Discard',not d.dirty and not d.suggestions) then load(d.abbr) end
     line()
-    if d.suggestions then text('Add or cancel the preset first.')
+    if d.suggestions then text('Preview only. Your list stays unchanged until you apply.')
     elseif d.dirty and not issue and d.abbr==abbr and (not not auto)~=(not not d.job.Switching.On) then
         im.TextColored(amber,'Save to turn automatic switching '..(auto and 'off.' or 'on.'))
     elseif d.dirty then im.TextColored(amber,issue or 'Unsaved changes for '..d.abbr)

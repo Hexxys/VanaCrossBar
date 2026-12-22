@@ -23,9 +23,9 @@ For rollback, unload VanaCrossBar and restore the previous startup line. The ori
 ## Quick start for Summoner
 
 1. Open `/vcb palettes`. Select **SMN** in **Job to edit**. Review the imported pages under **My palettes**. To start on Base, select it and choose **Set as starting palette**.
-2. Open **Switching**, choose **Match active avatar** and click **Preview preset**. Review the matches. Spaces, hyphens and underscores are ignored for pet names. You can map Fire Spirit to FireSpirit, skip a row or create missing palettes.
+2. Open **Switching**, click **+ Add from preset** and choose **Match active avatar**. Review the matches. Spaces, hyphens and underscores are ignored for pet names. You can map Fire Spirit to FireSpirit, skip a row or create missing palettes.
 3. Choose **Skip mapped palettes in Next / Previous** if you want to skip other avatars on the controller. If a gear script already sends `/tc palette change`, either retire those lines or enable **Ignore /tc palette change during automatic switching**. This filter covers every command of that form on this job, including macros. Use `/vcb palette change` for deliberate changes. Gear swaps remain with the gear script.
-4. Choose **Add preset**, then **Test**. Toggle **Simulate** and try Pet present with Garuda, another avatar, and no pet. Inspect the resulting bindings. Turn off Simulate to see live conditions again.
+4. Choose **Add to list**, then **Test**. Toggle **Simulate** and try Pet present with Garuda, another avatar, and no pet. Inspect the resulting bindings. Turn off Simulate to see live conditions again.
 5. Return to **Switching**, review the rule order and **Save job**. Close the editor. Summon and release an avatar. Use `/vcb why` to inspect the live decision.
 
 ## Working with palettes
@@ -47,7 +47,11 @@ The **Starting palette** opens when you switch to the job. It defaults to the fi
 
 For example, a Summoner can start on Base, switch to Garuda while she is summoned, and return to Base when she leaves. **Use now** lets you switch to Util until the rules choose a different palette. **Pin palette** keeps Util active through rule changes. Choose **Resume rules** to return to the automatic choice.
 
-- Choose **Switching** to add rules, reorder them and choose **Match all** or **Match any** within a rule. Presets add editable rules at the end. Put exceptions above general rules.
+**Switching** has one rule list. Choose **+ Add custom rule** to build a rule yourself or **+ Add from preset** to preview a set of rules. **Add to list** appends new rules at the bottom and enables automatic switching when you save. Existing rules keep their order. The preview counts duplicates and skips them. **Cancel preset** leaves your list and other edits alone.
+
+For example, if the Garuda rule comes before the Combat rule, Garuda wins while you are fighting with Garuda summoned. Drag Combat above Garuda to give it priority. You can edit, move or remove rules from a preset individually.
+
+- Choose **Match all** or **Match any** to combine conditions within a single rule.
 - Conditions include subjob, effective main and subjob levels, engagement, party or alliance size, exact zone, pet presence and pet name. Party counts include yourself. Alliance size counts active members across all three groups. Engaged refers to the character's engagement state.
 - The **Current zone** preset matches one zone. **Town and field** builds an editable Match any rule for common towns found by English name in the installed resources. Review the included zones before saving.
 - **Test** uses the draft. Simulation changes only the preview. A different edited job still uses your current character's live data unless you simulate it.
