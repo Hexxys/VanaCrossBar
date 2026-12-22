@@ -27,6 +27,8 @@ jobs:
           
           rsync -a --delete \
             --exclude ".git" \
+            --exclude ".gitignore" \
+            --exclude ".gitmodules" \
             --exclude ".github/" \
             --exclude "tests/" \
             --exclude "dist/" \
@@ -40,6 +42,9 @@ jobs:
 
           test -s "dist/addons/${REPO_NAME}/VanaCrossBar.lua"
           test -s "dist/addons/${REPO_NAME}/gdifonts/gdifonttexture.dll"
+          test -s "dist/addons/${REPO_NAME}/LICENSE"
+          test -s "dist/addons/${REPO_NAME}/COPYING.GPLv3"
+          test -s "dist/addons/${REPO_NAME}/gdifonts/LICENSE"
           test ! -e "dist/addons/${REPO_NAME}/tCrossBar.lua"
           echo "Staged contents:"
           ls -la "dist/addons/${REPO_NAME}"

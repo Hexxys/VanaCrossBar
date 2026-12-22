@@ -2,23 +2,32 @@
 
 A controller crossbar for Ashita v4 with adaptive action priorities, multi-tap trigger layers and palettes that follow your job, pet, level and party.
 
-**Thorny + Hexxys** · Based on [tCrossBar](https://github.com/ThornyFFXI/tCrossBar), originally created by **Thorny**. The controller interface, rendering and binding system originate in Thorny's work. Hexxys maintains this fork and developed the extensions described below. Thanks also to ThornyFFXI for [gdifonts](https://github.com/ThornyFFXI/gdifonts). See [LICENSE](LICENSE) and the original source notices.
+[Download the latest release](https://github.com/Hexxys/VanaCrossBar/releases/latest) | [Summoner setup](#quick-start-for-summoner) | [Switching rules](#starting-palette-and-automatic-switching)
+
+**Thorny + Hexxys**
+
+VanaCrossBar is an independently maintained continuation of [tCrossBar](https://github.com/ThornyFFXI/tCrossBar), created by **ThornyFFXI**. Thorny developed the original controller interface, macro system and rendering engine. **Hexxys** maintains VanaCrossBar and its extensions. The [previous Hexxys fork](https://github.com/Hexxys/tCrossBar) remains available at v2.23.0.
 
 ## What's new in 3.0.0
 
-- VanaCrossBar imports existing tCrossBar profiles and resources on first use. Existing adaptive, single-action, multi-tap and Equip first bindings still work.
-- Manage palettes graphically, edit another job, duplicate a page, reorder the cycle or keep a page out of it.
-- Switch palettes automatically with per-job rules, or pin one to keep it active.
-- Inspect live conditions and simulate rule outcomes without executing macros.
+- **Context-aware palettes.** Switch automatically by avatar, subjob, level, engagement, party size or zone. Pin a palette to keep it active through changes.
+- **One rule list per job.** Add custom rules or preview a preset. New rules go at the bottom. Drag a rule higher to give it priority.
+- **Visual palette editing.** Duplicate or rename palettes, edit another job, inspect inherited bindings and preview the controller's Next / Previous order.
+- **Simulation.** Test rule outcomes and inspect the resulting bindings without running macros or changing the active palette.
+- **First-run import.** Bring over your tCrossBar settings, bindings and custom resources. Adaptive actions, multi-tap layers, Equip first and existing `/tc` shortcuts still work.
 
 ## Install or upgrade
 
-1. Exit the game and back up your addon settings. Extract the release ZIP at the Ashita root. Check for `addons/VanaCrossBar/VanaCrossBar.lua`. Developers cloning the repo should initialize the gdifonts submodule.
-2. Replace the old startup line with `/addon load vanacrossbar`, or load it manually. **Load only one crossbar.** Both listen to the same controller inputs and recognize `/tc`. A legacy folder warning can appear even if tCrossBar is unloaded.
-3. On first load, if `config/addons/VanaCrossBar` does not exist, the addon copies the entire `config/addons/tCrossBar` tree, including character folders, bindings and custom resources. It stages the copy before activating it. An existing destination is always left alone. Files customized directly inside the old installed addon are outside that tree.
-4. Open `/vcb` and check **Layouts**, **Controller** and **Button map**. Use **Components** to show the palette name on either display. If migrating, check your old pages before enabling automatic switching.
+1. Download the **VanaCrossBar-vX.Y.Z.zip** asset from [Releases](https://github.com/Hexxys/VanaCrossBar/releases/latest). The packaged ZIP includes gdifonts. GitHub's source archives omit its contents.
+2. Exit the game, back up your addon settings and extract the ZIP into the Ashita root. You should see `addons/VanaCrossBar/VanaCrossBar.lua`.
+3. Replace the tCrossBar startup command with `/addon load vanacrossbar`, or load VanaCrossBar manually. **Load only one crossbar.** Both respond to the same controller inputs and `/tc` commands. A warning about a legacy folder can appear even when tCrossBar is unloaded.
+4. Open `/vcb` and check **Layouts**, **Controller**, **Button map** and **My palettes**. Automatic switching starts off. Enable it for each job under **Switching** when ready.
 
-For rollback, unload VanaCrossBar and restore the previous startup line. The original settings remain separate. Later changes are not synchronized.
+### Import and rollback
+
+On first load, VanaCrossBar copies `config/addons/tCrossBar` to `config/addons/VanaCrossBar` only if the destination folder is absent. This includes all character folders, bindings and custom resources under that settings tree. Files customized directly inside the installed addon folder are outside the import.
+
+To roll back, unload VanaCrossBar and restore your old startup command. The original tCrossBar settings stay intact. Later edits to the two configurations are independent.
 
 ## Quick start for Summoner
 
@@ -198,3 +207,9 @@ If you want to adjust the layouts, the same thing applies!  Copy the included la
 to<br>
 **Ashita/config/addons/VanaCrossBar/resources/layouts**<br>
 prior to making changes.  Even if the original remains, layouts in config will always take priority.  Make sure to click 'refresh' in the config UI to detect new or altered layouts after editing files on disk.
+
+## Source and credits
+
+Clone with `git clone --recurse-submodules https://github.com/Hexxys/VanaCrossBar.git` to include the pinned [gdifonts](https://github.com/ThornyFFXI/gdifonts) dependency by ThornyFFXI. The release ZIP already includes it.
+
+This project retains the original Git history and [tCrossBar MIT license](LICENSE). See also the [gdifonts license](https://github.com/ThornyFFXI/gdifonts/blob/e824d78ff2c2d601f8b6a504a56660f0b1274e59/LICENSE), included in the release ZIP. The inherited Ashita notice in [VanaCrossBar.lua](VanaCrossBar.lua) references the [GNU GPL v3](COPYING.GPLv3) or later. Original source notices are preserved.
