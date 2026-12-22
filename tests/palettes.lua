@@ -1,0 +1,186 @@
+-- Standalone selection, live adapter, editor and binding persistence tests.
+local P=require('palettes')
+local function create()
+    local job=P.empty()
+    for _,name in ipairs({'Garuda','FireSpirit','Util','/BST'}) do
+        table.insert(job.Palettes,{Name=name,Bindings={},Cycle=name=='Util'})
+    end
+    local cfg=job.Switching
+    cfg.On=true
+    cfg.Rules={P.rule('Avatar','Garuda','Garuda'),P.rule('Subjob','BST','/BST')}
+    return job
+end
+local job=create()
+local function eq(a,b) assert(a==b,tostring(a)..' ~= '..tostring(b)) end
+eq(P.evaluate(job,{Subjob='BST'}),nil)
+eq(P.evaluate(job,{Subjob='BST',Avatar=''}),'/BST')
+eq(P.evaluate(job,{Subjob='BST',Avatar='Garuda'}),'Garuda')
+eq(P.evaluate(job,{Subjob='WHM',Avatar=''}),'Base')
+local both=P.rule('Avatar','Garuda','Garuda')
+table.insert(both.Conditions,{Field='Level',Op='<',Value=50})
+eq(P.match(both,{Level=50}),false)
+eq(P.match(both,{Level=49}),nil)
+both.Any=true
+eq(P.match(both,{Level=49}),true)
+eq(P.match(both,{Level=50}),nil)
+local spirit=P.suggest(job,1,{})[10]
+eq(spirit.Target,'FireSpirit')
+eq(P.match(spirit,{Avatar='FireSpirit'}),true)
+eq(P.suggest(job,2,{})[9].Target,'/BST')
+local town=P.suggest(job,8,{},function(i) return ({[1]='Norg',[2]='Selbina'})[i] or '' end)[1]
+eq(P.match(town,{Zone=2}),true)
+eq(P.match(town,{Zone=3}),false)
+eq(P.match(town,{}),nil)
+local s=P.new(job)
+local ctx={Avatar='Garuda',Subjob='WHM'}
+P.tick(job,s,ctx,0,false)
+eq(s.active,'Base')
+P.tick(job,s,ctx,1,true)
+eq(s.active,'Base')
+P.tick(job,s,nil,2,false)
+eq(s.pending,nil)
+P.tick(job,s,ctx,3,false)
+assert(P.tick(job,s,ctx,3.26,false))
+eq(s.active,'Garuda')
+eq(P.cycle(job,s,1),'Base')
+P.set(s,'Util','Manual')
+ctx.Level=49
+P.tick(job,s,ctx,4,false)
+eq(s.active,'Util')
+ctx.Avatar=''
+P.tick(job,s,ctx,5,true)
+ctx.Avatar='Garuda'
+P.tick(job,s,ctx,6,false)
+eq(s.active,'Util')
+ctx.Subjob,ctx.Avatar='BST',''
+P.tick(job,s,ctx,7,false)
+assert(P.tick(job,s,ctx,8,false))
+eq(s.active,'/BST')
+P.set(s,'Util','Pinned')
+P.tick(job,s,{Avatar='Garuda'},9,false)
+P.tick(job,s,{Avatar='Garuda'},10,false)
+eq(s.home,'Garuda'); eq(s.active,'Util')
+assert(P.inUse(job,job.Palettes[2]))
+assert(P.rename(job,job.Palettes[2],'Wind'))
+eq(P.evaluate(job,{Avatar='Garuda'}),'Wind')
+assert(not P.rename(job,job.Palettes[2],'base'))
+local function noop() end
+local function yes() return true end
+local files,events={},{}
+function T(t) return setmetatable(t,{__index={append=table.insert,contains=function(t,v)
+    for _,x in ipairs(t) do if x==v then return true end end return false
+end}}) end
+local pet,identity=5,100
+local entity={
+    GetStatus=function() return 1 end,
+    GetPetTargetIndex=function() return pet end,
+    GetHPPercent=function() return 80 end,
+    GetServerId=function(_,i) return i==1 and identity or 200 end,
+    GetName=function() return 'Garuda' end
+}
+local party={
+    GetMemberZone=function() return 99 end,
+    GetMemberTargetIndex=function() return 1 end,
+    GetMemberIsActive=function(_,i) return i<3 and 1 or 0 end,
+    GetMemberServerId=function(_,i) return 100+i end,
+}
+local mem={GetParty=function() return party end,GetEntity=function() return entity end}
+AshitaCore={
+    GetMemoryManager=function() return mem end, GetInstallPath=function() return 'fixture/' end,
+    GetResourceManager=function() return {GetString=function(_,key,i) return key=='jobs.names_abbr' and P.jobs[i] or 'Zone '..i end} end
+}
+package.loaded.adaptive={Context=function(c)
+    c.MainJob,c.SubJob,c.MainJobLevel,c.SubJobLevel=15,3,50,25
+    return true
+end}
+local live=require('palettecontext')
+local c=live.read(15,100)
+eq(c.Subjob,'WHM');eq(c.Level,50);eq(c.Party,3);eq(c.Avatar,'Garuda')
+eq(c.Engaged,true);eq(c.Zone,99)
+pet=0;eq(live.read(15,100).Pet,false)
+pet=0xffff;eq(live.read(15,100).Pet,nil)
+pet=5;eq(live.read(15,500),nil)
+ashita={fs={exists=function(p) return files[p]~=nil end,create_directory=yes,get_directory=function() return {'classic.lua'} end},
+    events={register=function(e,_,fn) events[e]=fn end}}
+addon={name='VanaCrossBar',version='3.0.0'}
+package.loaded.configfiles={replace=function(p,v) files[p]=v end}
+function LoadFile_s(path) return assert(loadstring(files[path]))() end
+function Error(msg) error(msg) end
+function Message(msg) assert(type(msg)=='string') end
+gBindingGUI={GetActive=function() return false end}
+gController={ResetTapChains=noop}
+gSettings={Controller='classic',SingleLayout='classic',DoubleLayout='classic',SingleScale=1,DoubleScale=1}
+local B=require('bindings')
+gBindings=B
+B:LoadDefaults('Test',100,15)
+local _,session=B:Current()
+local draft=create()
+draft.Palettes[1].original='Base'
+local rev=B.revision
+assert(B:Commit('SMN',draft,rev))
+assert(not B:Commit('SMN',draft,rev))
+B:Tick(0,false);B:Tick(1,true);B:Tick(2,false)
+local _,state=B:Current()
+eq(state.active,'Garuda')
+B:Control('pin','Util')
+B:LoadDefaults('Test',100,15)
+eq(state.mode,'Pinned')
+B:LoadDefaults('Test',100,1)
+local loaded=B:Draft('SMN')
+eq(loaded.Switching.Rules[1].Target,'Garuda')
+eq(loaded.Palettes[2].Cycle,false)
+eq(B:Current(),'WAR')
+assert(B:Commit('SMN',loaded,B.revision))
+eq(B:Current(),'WAR')
+B:LoadDefaults('Test',100,15)
+B:Tick(3,false);B:Tick(4,false)
+local _,st,real=B:Current()
+eq(st.active,'Garuda')
+require('commands')
+local function cmd(words)
+    local e={command={args=function() return words end}}
+    events.command(e)
+    assert(e.blocked)
+end
+cmd({'/tc','palette','change','Base'})
+eq(st.active,'Base')
+cmd({'/vcb','home'}); eq(st.active,'Garuda')
+cmd({'/vanacrossbar','pin','Util'}); eq(st.mode,'Pinned')
+real.Switching.IgnoreLegacy=true
+cmd({'/tc','palette','change','Base'});eq(st.active,'Util')
+cmd({'/vcb','unpin'});eq(st.active,'Garuda')
+cmd({'/tc','palette','last'});eq(st.active,'Util')
+cmd({'/vcb','why'})
+-- Exercise the real sidebar, preset, save and simulated context without a game.
+local hit,seen,disabled=nil,{},{}
+local ui=setmetatable({},{__index=function() return noop end})
+ui.Begin=yes
+ui.GetItemRectMax=function() return 200,32 end
+ui.GetItemRectMin=function() return 0,0 end
+ui.BeginDisabled=function(flag) table.insert(disabled,flag or disabled[#disabled] or false) end
+ui.EndDisabled=function() assert(#disabled>0);table.remove(disabled) end
+function ui.Button(name)
+    seen[name]=true
+    if hit==name and not disabled[#disabled] then hit=nil; return true end
+end
+ui.Selectable=ui.Button
+ui.Checkbox=ui.Button
+ui.TextColored=function(_,label) seen[label]=true end
+package.loaded.imgui=ui
+package.loaded.scaling={}
+gConfigGUI=require('configgui')
+gConfigGUI:Show('Palettes')
+local function click(name)
+    hit=name;gConfigGUI:Render();assert(not hit,'missing '..tostring(name));eq(#disabled,0)
+end
+click();click('Switching');click('Preview preset');click('Add preset');click('Save job')
+local _,current,edited=B:Current()
+assert(#edited.Switching.Rules==3)
+click('Preview preset');click('Add preset');click('Save job')
+assert(#select(3,B:Current()).Switching.Rules==3)
+local version=B.revision
+click('Test');click('Simulate');click()
+eq(B.revision,version)
+click('About')
+assert(seen['VanaCrossBar  3.0.0'])
+print('Rules, simulation, context, transitions, commands, draft isolation, sidebar and preset save passed.')

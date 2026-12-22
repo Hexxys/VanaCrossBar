@@ -19,11 +19,11 @@
 * along with Ashita.  If not, see <https://www.gnu.org/licenses/>.
 --]]
 
-addon.name      = 'tCrossBar';
-addon.author    = 'Thorny';
-addon.version   = '2.23.0';
-addon.desc      = 'Creates a controller scheme for activating macros, and provides visual aids for your macroed abilities.';
-addon.link      = 'https://github.com/Hexxys/tCrossBar';
+addon.name      = 'VanaCrossBar';
+addon.author    = 'Thorny + Hexxys';
+addon.version   = '3.0.0';
+addon.desc      = 'A controller crossbar with adaptive bindings and context-aware palettes.';
+addon.link      = 'https://github.com/Hexxys/VanaCrossBar';
 
 require('common');
 local jit = require('jit');
@@ -47,6 +47,21 @@ function Message(text)
 end
 
 ashita.events.register('load', 'load_cb', function ()
+    local root=AshitaCore:GetInstallPath()
+    local manager=rawget(_G,'AddonManager') or addon.manager
+    local known,loaded=pcall(function() return manager and manager:IsLoaded('tcrossbar') end)
+    if known and loaded then
+        Error('Unload tCrossBar first, then reload VanaCrossBar. Initialization stopped.')
+        return
+    end
+    if ashita.fs.exists(root..'addons/tCrossBar/tCrossBar.lua') then
+        Message('Legacy tCrossBar detected. Load only VanaCrossBar, including in startup scripts.')
+    end
+    local ok,imported=pcall(function()
+        return require('configfiles').migrate(root:gsub('/','\\')..'config\\addons\\')
+    end)
+    if not ok then Error('Migration stopped. Original files preserved. '..tostring(imported)); return end
+    if imported then Message('Imported tCrossBar profiles and custom resources. Original files preserved.') end
     gdi:set_auto_render(false);
     gInitializer     = require('initializer');
     require('callbacks');

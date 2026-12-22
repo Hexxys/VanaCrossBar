@@ -1,8 +1,29 @@
+local imgui = require('imgui')
 local Combos = require('combos');
-local header = { 1.0, 0.75, 0.55, 1.0 };
-local imgui = require('imgui');
+local header = {0.42,0.93,0.82,1}
+local state
+local palettes=require('palettegui')
+local sections={'Palettes','Switching','Test','Layouts','Components','Behavior','Controller','Binding','About'}
+local function sidebar()
+    imgui.BeginChild('navigation',{144,514},ImGuiChildFlags_Borders)
+    for i,name in ipairs(sections) do
+        if i==1 or i==4 or i==7 or i==9 then
+            if i~=1 then imgui.Separator() end
+            imgui.TextColored(header,({[1]='PALETTES',[4]='CROSSBAR',[7]='INPUT',[9]='PROJECT'})[i])
+        end
+        local label=name=='Binding' and 'Button map' or name=='Palettes' and 'My palettes' or name
+        if imgui.Selectable(label,state.Section==name) and name~=state.Section then
+            if state.DragTarget then state.DragTarget.AllowDrag=false; state.DragTarget=nil end
+            state.Section=name
+        end
+    end
+    if palettes.busy() then imgui.Separator(); imgui.TextWrapped('Unsaved palette edits') end
+    imgui.EndChild()
+    imgui.SameLine()
+end
+
 local scaling = require('scaling');
-local state = {
+state = {
     IsOpen = { false }
 };
 local ltrtmodes = T{
@@ -118,7 +139,7 @@ end
 local function ControllerBindingCombo(member, helpText)
     imgui.TextColored(header, member);
     local controls = gSettings.Controls[gSettings.Controller];
-    if (imgui.BeginCombo('##tCrossBarControlsSelect' .. member, controls[member], ImGuiComboFlags_None)) then
+    if (imgui.BeginCombo('##VanaCrossBarControlsSelect' .. member, controls[member], ImGuiComboFlags_None)) then
         for _,control in ipairs(gController.Layout.ButtonMap) do
             if (imgui.Selectable(control, control == controls[member])) then
                 controls[member] = control;
@@ -134,11 +155,28 @@ local exposed = {};
 function exposed:Render()
     if (state.IsOpen[1]) then
         if (imgui.Begin(string.format('%s v%s Configuration', addon.name, addon.version), state.IsOpen, ImGuiWindowFlags_AlwaysAutoResize)) then
-            if imgui.BeginTabBar('##tCrossBarConfigTabBar', ImGuiTabBarFlags_NoCloseWithMiddleMouseButton) then
-                if imgui.BeginTabItem('Layouts##tCrossbarConfigLayoutsTab', 0, state.ForceTab and 6 or 4) then
-                    state.ForceTab = nil;
+            imgui.PushStyleColor(ImGuiCol_FrameBg,{0.14,0.21,0.27,1})
+            imgui.PushStyleColor(ImGuiCol_Header,{0.12,0.36,0.36,1})
+            imgui.PushStyleColor(ImGuiCol_CheckMark,header)
+            sidebar()
+            imgui.BeginChild('view'..state.Section,{570,514},0)
+            if state.Section=='Palettes' or state.Section=='Switching' or state.Section=='Test' then
+                palettes.render(state.Section)
+            elseif state.Section=='About' then
+                imgui.TextColored(header,'VanaCrossBar  '..addon.version)
+                imgui.Text('Thorny + Hexxys')
+                imgui.Separator()
+                imgui.TextWrapped('Based on tCrossBar by Thorny. The original controller, macro and rendering systems are his work. Independently maintained and extended by Hexxys.')
+                imgui.Text('Original: github.com/ThornyFFXI/tCrossBar')
+                imgui.Text('Project: github.com/Hexxys/VanaCrossBar')
+                imgui.Text('gdifonts by ThornyFFXI')
+                imgui.TextWrapped('MIT License | Copyright (c) 2023 ThornyFFXI. See LICENSE and individual source notices.')
+                imgui.Separator()
+                imgui.TextWrapped('Open /vcb palettes to set up Home. Use /vcb why to check the selection, /vcb pin to hold it and /vcb home to resume. The /tc alias still works.')
+            else
+                if state.Section=='Layouts' then
                     imgui.TextColored(header, 'Single Layout');
-                    if (imgui.BeginCombo('##tCrossBarSingleLayoutSelectConfig', state.Layouts[state.SingleLayout], ImGuiComboFlags_None)) then
+                    if (imgui.BeginCombo('##VanaCrossBarSingleLayoutSelectConfig', state.Layouts[state.SingleLayout], ImGuiComboFlags_None)) then
                         for index,layout in ipairs(state.Layouts) do
                             if (imgui.Selectable(layout, index == state.SingleLayout)) then
                                 state.SingleLayout = index;
@@ -186,9 +224,9 @@ function exposed:Render()
                         end
                     end
                     imgui.ShowHelp('Applies the selected layout to your single display.', true);
-                    
+
                     imgui.TextColored(header, 'Double Layout');
-                    if (imgui.BeginCombo('##tCrossBarDoubleLayoutSelectConfig', state.Layouts[state.DoubleLayout], ImGuiComboFlags_None)) then
+                    if (imgui.BeginCombo('##VanaCrossBarDoubleLayoutSelectConfig', state.Layouts[state.DoubleLayout], ImGuiComboFlags_None)) then
                         for index,layout in ipairs(state.Layouts) do
                             if (imgui.Selectable(layout, index == state.DoubleLayout)) then
                                 state.DoubleLayout = index;
@@ -241,10 +279,9 @@ function exposed:Render()
                         GetLayouts();
                     end
                     imgui.ShowHelp('Reloads available layouts from disk.', true);
-                    imgui.EndTabItem();
                 end
-                
-                if imgui.BeginTabItem('Components##tCrossbarConfigComponentsTab') then
+
+                if state.Section=='Components' then
                     imgui.BeginGroup();
                     CheckBox('Empty', 'ShowEmpty');
                     imgui.ShowHelp('Display empty macro elements.');
@@ -280,10 +317,9 @@ function exposed:Render()
                     CheckBox('Layer Indicator', 'ShowLayerIndicator');
                     imgui.ShowHelp('Shows the active trigger layer (e.g. LT2, LT3) on single display when on tap layer 2+ or in bind mode.');
                     imgui.EndGroup();
-                    imgui.EndTabItem();
                 end
-                
-                if imgui.BeginTabItem('Behavior##tCrossbarConfigBehaviorTab') then
+
+                if state.Section=='Behavior' then
                     imgui.TextColored(header, 'Macro Elements');
                     CheckBox('Clickable', 'ClickToActivate');
                     imgui.ShowHelp('Makes macros activate when their icon is left clicked.');
@@ -331,7 +367,7 @@ function exposed:Render()
                     imgui.ShowHelp('When enabled, new bindings that can target anything besides yourself will default to <st>.');
                     imgui.TextColored(header, 'LT-RT Display');
                     imgui.ShowHelp('Determines what should be displayed when using the single LT or single RT macro.');
-                    if (imgui.BeginCombo('##tCrossBarLTRTMode', gSettings.LTRTMode, ImGuiComboFlags_None)) then
+                    if (imgui.BeginCombo('##VanaCrossBarLTRTMode', gSettings.LTRTMode, ImGuiComboFlags_None)) then
                         for _,text in ipairs(ltrtmodes) do
                             if (imgui.Selectable(text, gSettings.LTRTMode == text)) then
                                 gSettings.LTRTMode = text;
@@ -341,12 +377,11 @@ function exposed:Render()
                         imgui.EndCombo();
                     end
 
-                    imgui.EndTabItem();
                 end
-                
-                if imgui.BeginTabItem('Controller##tCrossbarControlseTab') then
+
+                if state.Section=='Controller' then
                     imgui.TextColored(header, 'Device Mapping');
-                    if (imgui.BeginCombo('##tCrossBarControllerSelectConfig', state.Controllers[state.SelectedController], ImGuiComboFlags_None)) then
+                    if (imgui.BeginCombo('##VanaCrossBarControllerSelectConfig', state.Controllers[state.SelectedController], ImGuiComboFlags_None)) then
                         for index,controller in ipairs(state.Controllers) do
                             if (imgui.Selectable(controller, index == state.SelectedController)) then
                                 state.SelectedController = index;
@@ -386,21 +421,20 @@ function exposed:Render()
                         settings.save();
                     end
                     imgui.ShowHelp('Maximum time between consecutive L2 or R2 taps to advance to the next tap layer (when Max Tap Layers > 1).')
-                    imgui.EndTabItem();
-                end                
-                if imgui.BeginTabItem('Binding##tCrossbarControlsBindingTab') then
-                    imgui.BeginChild('##tCrossbarControllerBindingChild', { 258, 350 });
+                end
+                if state.Section=='Binding' then
+                    imgui.BeginChild('##VanaCrossBarControllerBindingChild', { 258, 350 });
                     for _,control in ipairs(validControls) do
                         ControllerBindingCombo(control.Name, control.Description);
                     end
                     imgui.EndChild();
-                    imgui.EndTabItem();
                 end
-                
-                imgui.EndTabBar();
+
             end
-            imgui.End();
+            imgui.EndChild()
+            imgui.PopStyleColor(3)
         end
+        imgui.End()
     end
 
     if state.IsOpen[1] then
@@ -414,10 +448,15 @@ function exposed:Render()
     end
 end
 
-function exposed:Show()
+function exposed:Editing()
+    return state.IsOpen[1] and (state.Section=='Palettes' or state.Section=='Switching')
+end
+
+function exposed:Show(section)
     GetControllers();
     GetLayouts();
-    state.ForceTab = true;
+    state.Section=section or state.Section or 'Layouts'
+    if state.DragTarget then state.DragTarget.AllowDrag=false end
     state.IsOpen = { true };
     state.DragTarget = nil;
 end

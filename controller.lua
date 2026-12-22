@@ -122,6 +122,13 @@ function controller:SetLayout(layoutName)
     end
 end
 
+function controller:Busy(now)
+    local s=self.ComboState
+    return s.Left or s.Right or s.PrevPalette or s.NextPalette or self.BindMenuState.Active
+        or self.BindMenuState.Pending or (s.TapDeadline or 0)>now
+        or (s.Chord and s.Chord.Deadline>now) or (self.RunningMacros or 0)>0
+end
+
 function controller:Tick()
     local isComboPressed = (self.ComboState.Left == true) and (self.ComboState.Right == true) and (self.ComboState.PrevPalette == true) and (self.ComboState.NextPalette == true);
 

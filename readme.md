@@ -1,11 +1,64 @@
-# tCrossBar
-tCrossBar is an interface for binding and visualizing macros more easily.  It uses visual elements to display as much information as possible, and is highly customizable in appearance.  Many features are familiar from tHotBar, but the interface is based around controller usage.
+# VanaCrossBar
 
-## How To Install
-Download the release zip. Extract directly to your Ashita directory(the folder with ashita-cli.exe in it!). Everything should fall into place. tRenderer is no longer a part of tCrossBar. You can just load the addon now.
+A controller crossbar for Ashita v4 with adaptive action priorities, multi-tap trigger layers and palettes that follow your job, pet, level and party.
 
-## Initial Setup
-Upon initial login, you can type **/tc** to open a configuration window and configure the addon.  You can use the scale slider to make the displays larger or smaller, but you must click apply each time you change it to preview the change.  If trying to view single display, use the 'Allow Drag' button under the 'Single Layout' header to force it visible.  After you are happy with your layouts, go to the second tab and select a device mapping.  At present, the dualsense mapping should be usable for most directinput controllers, the xbox mapping should be usable for most xinput controllers, and the switchpro mapping should only be used for a switch pro controller.  I am happy to work one on one with anyone who has a controller that needs specialized mapping to expand the amount of available mappings.  Once you've selected a mapping, you can use the third tab to tweak controls if you are not happy with the defaults.  Finally, close the configuration window and you're ready to get started.
+**Thorny + Hexxys** · Based on [tCrossBar](https://github.com/ThornyFFXI/tCrossBar), originally created by **Thorny**. The controller interface, rendering and binding system originate in Thorny's work. Hexxys maintains this fork and developed the extensions described below. Thanks also to ThornyFFXI for [gdifonts](https://github.com/ThornyFFXI/gdifonts). See [LICENSE](LICENSE) and the original source notices.
+
+## What's new in 3.0.0
+
+- VanaCrossBar imports existing tCrossBar profiles and resources on first use. Existing adaptive, single-action, multi-tap and Equip first bindings still work.
+- Manage palettes graphically, edit another job, duplicate a page, reorder the cycle or keep a page out of it.
+- Choose a dynamic Home with optional per-job rules, starter presets, manual visits and pinning.
+- Inspect live conditions and simulate rule outcomes without executing macros.
+
+## Install or upgrade
+
+1. Exit the game and back up your addon settings. Extract the release ZIP at the Ashita root. Check for `addons/VanaCrossBar/VanaCrossBar.lua`. Developers cloning the repo should initialize the gdifonts submodule.
+2. Replace the old startup line with `/addon load vanacrossbar`, or load it manually. **Load only one crossbar.** Both listen to the same controller inputs and recognize `/tc`. A legacy folder warning can appear even if tCrossBar is unloaded.
+3. On first load, if `config/addons/VanaCrossBar` does not exist, the addon copies the entire `config/addons/tCrossBar` tree, including character folders, bindings and custom resources. It stages the copy before activating it. An existing destination is always left alone. Files customized directly inside the old installed addon are outside that tree.
+4. Open `/vcb` and check **Layouts**, **Controller** and **Button map**. Use **Components** to show the palette name on either display. If migrating, check your old pages before enabling Auto.
+
+For rollback, unload VanaCrossBar and restore the previous startup line. The original settings remain separate. Later changes are not synchronized.
+
+## Quick start for Summoner
+
+1. Open `/vcb palettes`. Select **SMN** in **Edit job**. Review the imported pages under **My palettes**. Set Base as the default Home if necessary.
+2. Open **Switching**, choose **Match active avatar** and click **Preview preset**. Review the matches. Spaces, hyphens and underscores are ignored for pet names. You can map Fire Spirit to FireSpirit, skip a row or create missing palettes.
+3. Optionally exclude mapped pages from manual cycling. If a gear script already sends `/tc palette change`, either retire those lines or enable **Ignore /tc palette change while Auto is enabled**. This filter covers every command of that form on this job, including macros. Use `/vcb palette change` for deliberate changes. Gear swaps remain with the gear script.
+4. Choose **Add preset**, then **Test**. Toggle **Simulate** and try Pet present with Garuda, another avatar, and no pet. Inspect the resulting bindings. Turn off Simulate to see live conditions again.
+5. Return to **Switching**, review the rule order and **Save job**. Close the editor. Summon and release an avatar. Use `/vcb why` to inspect the live decision.
+
+## Working with palettes
+
+**My palettes** shows the number of overrides on each page. Type a name before choosing New, Duplicate or Rename. Use the drag handle or Up and Down to reorder pages. The current default and pages referenced by rules are protected from deletion. Rename updates rule references. Check any hand-written commands that use an old name.
+
+Choose a layer and click a slot to edit its palette override. The row shows whether the effective binding comes from Palette, Job or Global. Bind updates this draft. Empty removes the override and exposes any inherited binding. Use normal Bind Mode for job and global bindings. **Show all** helps when editing a different job. The action catalog otherwise uses the currently loaded character.
+
+**Save job** commits a draft. **Discard** reloads it. Save or discard before changing the edited job. Changing your actual job or editing live bindings can make a draft stale. The editor requires reloading it rather than overwriting newer data. Unsaved changes do not survive addon unload.
+
+### Home and rules
+
+Auto starts off. A job starts on its default Home, initially the first imported palette. With Auto on, the first matching enabled rule determines Home. If no rule matches, the default wins. An unresolved higher-priority rule holds the last reliable Home. Unknown pet data is different from confirmed absence.
+
+- Choose **Switching** to add rules, reorder them and choose **Match all** or **Match any** within a rule. Presets add editable rules at the end. Put exceptions above general rules.
+- Conditions include subjob, effective main and subjob levels, engagement, party or alliance size, exact zone, pet presence and pet name. Party counts include yourself. Alliance size counts active members across all three groups. Engaged refers to the character's engagement state.
+- The **Current zone** preset matches one zone. **Town and field** builds an editable Match any rule for common towns found by English name in the installed resources. Review the included zones before saving.
+- **Test** uses the draft. Simulation changes only the preview. A different edited job still uses your current character's live data unless you simulate it.
+- Advanced options include a stability delay (250 ms by default), an optional mode label, chat notices and the legacy command filter. Automatic switches wait for held triggers, pending multi-taps, bind mode, palette editing and active macros to finish. Switching pages never executes an action.
+
+### Controls
+
+| Command | Result |
+|---|---|
+| `/vcb` or `/vanacrossbar` | Open configuration. The old `/tc` alias still works. |
+| `/vcb palettes` | Open My palettes. |
+| `/vcb auto on` or `/vcb auto off` | Save the automatic switching preference for the current job. |
+| `/vcb palette Util` | Visit Util manually until the resolved Home changes. |
+| `/vcb pin` or `/vcb pin Craft` | Hold the current or named palette through context changes. |
+| `/vcb home` or `/vcb unpin` | Return to the current Home. |
+| `/vcb why` | Show the active palette, mode, Home and matching rule. |
+
+Choose **Command → Palette shortcut** in the binding editor to put common controls on a button. Use quotes around palette names with spaces. Pin and manual selection are session state, cleared on main job change or reload.
 
 ## Making Macros
 To open the binding interface, simply hold both combo keys and both palette swap keys until a small imgui window pops up.  The default configuration for any controller will have these as L1+L2+R1+R2.  Afterward, you can press any macro combination to create a macro for it.  The macro interface itself requires mouse and keyboard for full customization, but has basic controller support.  To use it with a controller, you can navigate between Scope, Action Type, and Action with dpad up/down.  You can change any of these with dpad left/right, and holding the button down will cycle more rapidly.  Pressing your gamepad's confirm button will bind the macro, and your cancel button will return you to the binding interface to select a different macro.  The top button in your 4 button grouping swaps tabs, but controller cannot modify any settings in the appearance tab directly.
@@ -51,7 +104,7 @@ For charged equipment, the button checks individual copies in inventory and Mog 
 Enable **Cost** to see the selected copy's remaining charges. Unlimited charges have no count. **Recast** shows the cooldown or equip delay. An unequipped spare with no cooldown still needs to be equipped before use. These changes apply to **Equip first** bindings automatically.
 
 ## Macro Combinations
-tCrossBar supports both trigger-hold combinations and a configurable number of multi-tap trigger layers, each with up to 8 macro buttons. The combo keys can be bound to other buttons, but for simplicity's sake this section refers to them as **L2** (`LT`) and **R2** (`RT`), which are the default configuration.
+VanaCrossBar supports both trigger-hold combinations and a configurable number of multi-tap trigger layers, each with up to 8 macro buttons. The combo keys can be bound to other buttons, but for simplicity's sake this section refers to them as **L2** (`LT`) and **R2** (`RT`), which are the default configuration.
 
 ### Supported Combinations
 1. **L2 held down** (`LT`)
@@ -85,10 +138,11 @@ For each combination, you have up to 8 macro keys (your D-pad directions and fac
   * Bindings are stored using `<PREFIX>:<1-8>` keys (e.g. `LT:1`, `RT:7`, `LTRT:4`, `RTLT:2`, `LT2:3`, `LT3:5`, `RT4:8`), remaining fully compatible with existing binding files. Existing settings files without `MaxTapLayers` migrate automatically from `EnableDoubleTap` (and legacy `EnableTripleTap` if present).
 
 ## Binding Scope
-Most of the options in the binding menu are self-explanatory, but scope may need a little further explanation.  When building your active macro set, tCrossBar will first look at your current palette and fill all squares it contains.  Then, if you have any empty squares, tCrossBar will look at your job bindings and fill them as able.  Finally, it will look at your global bindings and fill as able.  So, if you bind something to global, that slot will show up on all jobs and palettes until you override it with a job-specific or palette-specific macro.  If you bind something to job, it will show up on all palettes for that job until you override it with a palette-specific macro.
+Most of the options in the binding menu are self-explanatory, but scope may need a little further explanation.  When building your active macro set, VanaCrossBar will first look at your current palette and fill all squares it contains.  Then, if you have any empty squares, VanaCrossBar will look at your job bindings and fill them as able.  Finally, it will look at your global bindings and fill as able.  So, if you bind something to global, that slot will show up on all jobs and palettes until you override it with a job-specific or palette-specific macro.  If you bind something to job, it will show up on all palettes for that job until you override it with a palette-specific macro.
 
-## Palettes
-If you want multiple palettes of macros for a specific job, you can use typed commands to create and change them.  By default, every job contains an undeletable palette named Base.  Every time you change to a job, you will load onto the Base palette for that job.  These commands can be used from within tCrossBar macros, so you can do things like the oldschool SMN layout where your avatar summon would also swap to a palette for that avatar.  You can manually cycle palettes by holding a combo key and pressing the matching palette key.  By default, this would be R2>R1 for next palette, and L2>L1 for previous palette.
+## Palette commands
+
+Use the original commands below or substitute `/vcb` for `/tc`. Hold the matching trigger and shoulder button to cycle (by default R2 + R1 for next and L2 + L1 for previous). When Auto is enabled, Home always appears once in the cycle, followed by the other included pages.
 
 **/tc palette add [required: name]**
 This will add a palette on your current job.
@@ -120,28 +174,16 @@ Toggles hiding of UI on demand. Will not prevent activation of macros.
 
 ## Custom Icons
 The binding menu allows you to enter an image path to use your own images for any ability you want.  If you want to replace existing icons, or add new icons, you should do so by adding them to the directory:<br>
-**Ashita/config/addons/tCrosstBar/resources**<br>
+**Ashita/config/addons/VanaCrossBar/resources**<br>
 You can create this directory if it does not yet exist.  All image bindings will check config prior to checking the built in folder, so this allows you to use any file structure you want without worrying about colliding with the addon's resources.  The preferred method is to use action ID as the filename, but that is not required.  For example, to add a mighty strikes icon, you would use:<br>
-**Ashita/config/addons/tCrossBar/resources/abilities/16.png**<br>
+**Ashita/config/addons/VanaCrossBar/resources/abilities/16.png**<br>
 and you would enter the binding as:<br>
 **abilities/16.png**<br>
-You can also use the game's item resources directly, as tCrossBar will do when binding items.  To do this, simply enter the binding as **ITEM:28540** using the item id.  This can be found on FFXIAH.com or many other places.  This example would show a warp ring.  Status resources are supported similarly, using the notation STATUS:## with the status ID.
+You can also use the game's item resources directly, as VanaCrossBar will do when binding items.  To do this, simply enter the binding as **ITEM:28540** using the item id.  This can be found on FFXIAH.com or many other places.  This example would show a warp ring.  Status resources are supported similarly, using the notation STATUS:## with the status ID.
 
 ## Custom Layouts
 If you want to adjust the layouts, the same thing applies!  Copy the included layout from:<br>
-**Ashita/addons/tCrossBar/resources/layouts**<br>
+**Ashita/addons/VanaCrossBar/resources/layouts**<br>
 to<br>
-**Ashita/config/addons/tCrossBar/resources/layouts**<br>
+**Ashita/config/addons/VanaCrossBar/resources/layouts**<br>
 prior to making changes.  Even if the original remains, layouts in config will always take priority.  Make sure to click 'refresh' in the config UI to detect new or altered layouts after editing files on disk.
-
-## FAQ
-### My settings reset when installing 2.0+.
-This is expected. Settings, as configured through the '/tc' window, have been overhauled enough to be incompatible. You will need to configure them again. Note that bindings, your actual macros, will always remain compatible.
-
-### tCrossBar crashes with a random error after upgrading to 2.0+.
-Make sure you don't have any customized layouts from pre-2.0 in Ashita/addons/tCrossBar/resources/layouts. Layouts from prior to 2.0 are not compatible with 2.0+.
-
-### My xbox controller isn't working right after upgrading to 2.0+.
-Use the xbox_legacy controller profile until you've also upgraded to Ashita 4.16+.
-
-#### More to come as common questions arise.

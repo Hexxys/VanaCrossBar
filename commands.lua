@@ -1,10 +1,21 @@
 ashita.events.register('command', 'command_cb', function (e)
     local args = e.command:args();
-    if (#args == 0 or string.lower(args[1]) ~= '/tc') then
+    local alias=(args[1] or ''):lower()
+    if alias~='/tc' and alias~='/vcb' and alias~='/vanacrossbar' then
         return;
     end
     e.blocked = true;
 
+    local cmd=(args[2] or ''):lower()
+    if cmd=='home' or cmd=='pin' or cmd=='unpin' or cmd=='auto' or cmd=='why' then
+        gBindings:Control(cmd,args[3])
+        return
+    end
+    if cmd=='palettes' then gConfigGUI:Show('Palettes'); return end
+    if cmd=='palette' and alias=='/tc' and (args[3] or ''):lower()=='change' then
+        local _,_,job=gBindings:Current()
+        if job.Switching.On and job.Switching.IgnoreLegacy then return end
+    end
     if (#args == 1) then
         gConfigGUI:Show();
         return;

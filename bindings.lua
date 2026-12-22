@@ -1,13 +1,22 @@
-local bindings = {
-    GlobalBindings = T{},
-    JobBindings = T{
-        Default = T{},
-        Palettes = T{ { Name="Base", Bindings = T{} } }
-    },
-};
-bindings.ActivePalette = bindings.JobBindings.Palettes[1];
-bindings.ActivePaletteIndex = 1;
-bindings.LastPaletteIndex = 1;
+local P=require('palettes')
+local context=require('palettecontext')
+local bindings={GlobalBindings=T{},JobBindings=P.empty(),blocked=true}
+local selection=P.new(bindings.JobBindings)
+local exposed={revision=0}
+local function sync()
+    bindings.ActivePalette,bindings.ActivePaletteIndex=P.find(bindings.JobBindings,selection.active)
+end
+sync()
+
+-- Serialize only our simple rule data. Binding entries keep their v2 serializer.
+local function literal(t)
+    if type(t)=='string' then return string.format('%q',t) end
+    if type(t)~='table' then return tostring(t) end
+    local parts={}
+    for k,v in pairs(t) do table.insert(parts,'['..literal(k)..']='..literal(v)) end
+    table.sort(parts)
+    return '{'..table.concat(parts,',')..'}'
+end
 
 local function WriteBinding(writer, depth, hotkey, binding)
     local pad1 = string.rep(' ', depth);
@@ -76,35 +85,36 @@ local function WriteBinding(writer, depth, hotkey, binding)
     writer:write(string.format('%s},\n', pad1));
 end
 
-local function WriteGlobals(globalBindings)
-    local writer = io.open(bindings.GlobalPath, 'w');
-    writer:write('return T{\n');
-    for hotkey,binding in pairs(bindings.GlobalBindings) do
-        WriteBinding(writer, 4, hotkey, binding);
-    end
-    writer:write('};');
-    writer:close();
+local function writeGlobals(writer)
+    writer:write('return T{\n')
+    for hotkey,binding in pairs(bindings.GlobalBindings) do WriteBinding(writer,4,hotkey,binding) end
+    writer:write('};')
 end
 
-local function WriteJob(jobBindings)
-    local writer = io.open(bindings.JobPath, 'w');
-    writer:write('return T{\n');
-    writer:write('    Default = T{\n');
-    for hotkey,binding in pairs(bindings.JobBindings.Default) do
-        WriteBinding(writer, 8, hotkey, binding);
+local function writeJob(writer,job)
+    writer:write('return T{\n    Switching = '..literal(job.Switching)..',\n    Default = T{\n')
+    for hotkey,binding in pairs(job.Default) do WriteBinding(writer,8,hotkey,binding) end
+    writer:write('    },\n    Palettes = T{\n')
+    for _,palette in ipairs(job.Palettes) do
+        writer:write(string.format('        { Name=%q, Cycle=%s, Bindings = T{\n',palette.Name,tostring(palette.Cycle~=false)))
+        for hotkey,binding in pairs(palette.Bindings) do WriteBinding(writer,12,hotkey,binding) end
+        writer:write('        } },\n')
     end
-    writer:write('    },\n');
-    writer:write('    Palettes = T{\n');
-    for _,palette in ipairs(bindings.JobBindings.Palettes) do
-        writer:write(string.format('        { Name=%q, Bindings = T{\n', palette.Name));
-        for hotkey,binding in pairs(palette.Bindings) do
-            WriteBinding(writer, 12, hotkey, binding);
-        end
-        writer:write('        } },\n');
-    end
-    writer:write('    },\n');
-    writer:write('};');
-    writer:close();
+    writer:write('    },\n};')
+end
+
+local function save(path,job)
+    if bindings.blocked then return false end
+    local ok,err=pcall(function()
+        local chunks={}
+        local writer={write=function(_,s) chunks[#chunks+1]=s end}
+        if job then writeJob(writer,job) else writeGlobals(writer) end
+        local data=table.concat(chunks)
+        require('configfiles').replace(assert(path,'No character loaded'),data)
+    end)
+    if not ok then Error('Could not save bindings: '..tostring(err)); return false end
+    exposed.revision=exposed.revision+1
+    return true
 end
 
 local function FormatBindings()
@@ -142,282 +152,207 @@ local function ApplyBindings()
     end
 end
 
-local exposed = {};
-
-function exposed:LoadDefaults(name, id, job)
-    if (name == '') or (id == 0) then
-        bindings = {
-            GlobalBindings = T{},
-            JobBindings = T{
-                Default = T{},
-                Palettes = T{ { Name="Base", Bindings = T{} } }
-            }
-        };
-        bindings.ActivePalette = bindings.JobBindings.Palettes[1];
-        bindings.ActivePaletteIndex = 1;
-        bindings.LastPaletteIndex = 1;
-        ApplyBindings();
-        return;
-    end
-
-    --Check/Create binding folder..
-    local characterPath = string.format('%sconfig/addons/%s/%s_%u/bindings', AshitaCore:GetInstallPath(), addon.name, name, id);
-    if not (ashita.fs.exists(characterPath)) then
-        ashita.fs.create_directory(characterPath);
-    end
-
-    --Check/Create global file..
-    bindings.GlobalPath = string.format('%s/globals.lua', characterPath);
-    bindings.GlobalBindings = LoadFile_s(bindings.GlobalPath);
-    if (bindings.GlobalBindings == nil) then
-        bindings.GlobalBindings = T{};        
-        if not (ashita.fs.exists(bindings.GlobalPath)) then
-            WriteGlobals();
-        end
-    end
-
-    --Check/Create job file..
-    bindings.JobPath = string.format('%s/%s.lua', characterPath, AshitaCore:GetResourceManager():GetString('jobs.names_abbr', job));
-    bindings.JobBindings = LoadFile_s(bindings.JobPath);
-
-    if (bindings.JobBindings == nil) then
-        bindings.JobBindings = T{
-            Default = T{},
-            Palettes = T{
-                { Name = 'Base', Bindings = T{} },
-            }
-        };
-
-        if not (ashita.fs.exists(bindings.JobPath)) then
-            WriteJob();
-        end
-    end
-
-    if (type(bindings.JobBindings.Palettes) ~= 'table') or (#bindings.JobBindings.Palettes == 0) then
-        bindings.JobBindings.Palettes = T{
-            { Name = 'Base', Bindings = T{} },
-        };
-    end
-
-    bindings.ActivePalette = bindings.JobBindings.Palettes[1];
-    bindings.ActivePaletteIndex = 1;
-    bindings.LastPaletteIndex = 1;
-    ApplyBindings();
+local function refresh()
+    sync()
+    ApplyBindings()
 end
 
---[[
-    /tc palette [add/change/remove/list/next/previous] [name]
-]]--
-
-function exposed:BindGlobal(hotkey, binding)
-    bindings.GlobalBindings[hotkey] = binding;
-    WriteGlobals();
-    ApplyBindings();
+local function readJob(path)
+    if not ashita.fs.exists(path) then return P.empty() end
+    local job=LoadFile_s(path)
+    if type(job)~='table' or type(job.Default)~='table' or type(job.Palettes)~='table' or #job.Palettes==0 then return end
+    for _,page in ipairs(job.Palettes) do
+        if type(page.Name)~='string' or type(page.Bindings)~='table' then return end
+    end
+    P.init(job)
+    if not P.validate(job) then return job end
 end
 
-function exposed:BindJob(hotkey, binding)
-    bindings.JobBindings.Default[hotkey] = binding;
-    WriteJob();
-    ApplyBindings();
+function exposed:LoadDefaults(name,id,job)
+    if bindings.name==name and bindings.id==id and bindings.job==job and not bindings.blocked then
+        self.nextRead,self.nextTick=nil,nil
+        selection.pending=nil
+        return
+    end
+    if gBindingGUI and gBindingGUI:GetActive() then gBindingGUI:Close() end
+    self.revision=self.revision+1
+    self.nextRead,self.nextTick,self.ctx=nil,nil,nil
+    bindings={JobBindings=P.empty(),GlobalBindings={},blocked=true}
+    if name~='' and id>0 and job and job>0 then
+        local dir=string.format('%sconfig/addons/%s/%s_%u/bindings/',AshitaCore:GetInstallPath(),addon.name,name,id)
+        if not ashita.fs.exists(dir) then ashita.fs.create_directory(dir) end
+        local abbr=AshitaCore:GetResourceManager():GetString('jobs.names_abbr',job)
+        bindings.dir,bindings.job,bindings.name,bindings.id,bindings.abbr=dir,job,name,id,abbr
+        bindings.GlobalPath,bindings.JobPath=dir..'globals.lua',dir..abbr..'.lua'
+        local globals={}
+        if ashita.fs.exists(bindings.GlobalPath) then globals=LoadFile_s(bindings.GlobalPath) end
+        local data=readJob(bindings.JobPath)
+        if data and type(globals)=='table' then
+            bindings.GlobalBindings,bindings.JobBindings,bindings.blocked=globals,data,false
+            if not ashita.fs.exists(bindings.JobPath) then save(bindings.JobPath,data) end
+            if not ashita.fs.exists(bindings.GlobalPath) then save(bindings.GlobalPath) end
+        else Error('Invalid binding file. Saving disabled until reloaded.') end
+    end
+    selection=P.new(bindings.JobBindings)
+    refresh()
 end
 
-function exposed:BindPalette(hotkey, binding)
-    bindings.ActivePalette.Bindings[hotkey] = binding;
-    WriteJob();
-    ApplyBindings();
+local function bind(list,key,value,global)
+    local old=list[key]
+    list[key]=value
+    local ok
+    if global then ok=save(bindings.GlobalPath) else ok=save(bindings.JobPath,bindings.JobBindings) end
+    if not ok then list[key]=old; return false end
+    ApplyBindings()
+    return true
+end
+function exposed:BindGlobal(k,v) return bind(bindings.GlobalBindings,k,v,true) end
+function exposed:BindJob(k,v) return bind(bindings.JobBindings.Default,k,v) end
+function exposed:BindPalette(k,v) return bind(bindings.ActivePalette.Bindings,k,v) end
+function exposed:GetFormattedBindings() return FormatBindings() end
+function exposed:Update() ApplyBindings() end
+function exposed:Current() return bindings.abbr,selection,bindings.JobBindings,bindings.GlobalBindings end
+
+-- Work on a detached draft. Revision guards protect live edits and job swaps.
+function exposed:Draft(abbr)
+    if not bindings.dir or bindings.blocked then return end
+    local job
+    if abbr==bindings.abbr then job=P.copy(bindings.JobBindings)
+    elseif abbr:match('^%u%u%u$') then job=readJob(bindings.dir..abbr..'.lua') end
+    if job then
+        for _,p in ipairs(job.Palettes) do p.original=p.Name end
+        return job
+    end
 end
 
-function exposed:GetFormattedBindings()
-    return FormatBindings();
+function exposed:Commit(abbr,draft,revision)
+    if not bindings.dir or bindings.blocked or revision~=self.revision or not abbr:match('^%u%u%u$') then return false end
+    local job=P.copy(draft)
+    local renamed={}
+    for _,page in ipairs(job.Palettes) do
+        if page.original then renamed[page.original]=page.Name end
+        page.original=nil
+    end
+    local issue=P.validate(job)
+    if issue then Error(issue); return false end
+    if not save(bindings.dir..abbr..'.lua',job) then return false end
+    if abbr==bindings.abbr then
+        local old=bindings.JobBindings.Switching
+        bindings.JobBindings=job
+        local cfg=job.Switching
+        local active=renamed[selection.active]
+        if active and old.On==cfg.On and (cfg.On or old.Home==cfg.Home) then
+            selection.active=active
+            selection.last=renamed[selection.last]
+            selection.home=renamed[selection.home] or cfg.Home
+            selection.pending=nil
+        else selection=P.new(job) end
+        self.nextRead=nil
+        refresh()
+    end
+    return true
+end
+
+function exposed:Sample(now)
+    if not self.nextRead or now>=self.nextRead then
+        self.nextRead=now+0.1
+        self.ctx=context.read(bindings.job,bindings.id)
+    end
+    return self.ctx
+end
+
+function exposed:Tick(now,busy)
+    if not bindings.JobBindings.Switching.On then return end
+    -- Do not commit a cached result just as the player releases a gesture.
+    if self.busy and not busy then self.nextRead,self.nextTick=nil,nil end
+    self.busy=busy
+    if self.nextTick and now<self.nextTick then return end
+    self.nextTick=now+0.05
+    local ctx=self:Sample(now)
+    if P.tick(bindings.JobBindings,selection,ctx,now,busy) then
+        refresh()
+        if bindings.JobBindings.Switching.Notify then Message('Home: '..selection.home) end
+    end
 end
 
 function exposed:GetDisplayText()
-    if (bindings.ActivePalette == nil) then
-        return;
-    end
-    
-    local paletteCount = #bindings.JobBindings.Palettes;
-    if (paletteCount == 1) then
-        return;
-    else
-        return string.format ('%s (%u/%u)', bindings.ActivePalette.Name, bindings.ActivePaletteIndex, paletteCount);
-    end
+    local job=bindings.JobBindings
+    local count=#job.Palettes
+    local indicator=job.Switching.On and job.Switching.Indicator~=false
+    if count==1 and not indicator then return end
+    return string.format('%s (%d/%d)%s',selection.active,bindings.ActivePaletteIndex,count,
+        indicator and ('  '..selection.mode:upper()) or '')
 end
 
-function exposed:PreviousPalette()
-    local paletteCount = #bindings.JobBindings.Palettes;
-    if (paletteCount == 1) then
-        Error('Current job only has one palette!');
-        return;
-    end
-    bindings.LastPaletteIndex = bindings.ActivePaletteIndex;
-    bindings.ActivePaletteIndex = bindings.ActivePaletteIndex - 1;
-    if (bindings.ActivePaletteIndex < 1) then
-        bindings.ActivePaletteIndex = paletteCount;
-    end
-    bindings.ActivePalette = bindings.JobBindings.Palettes[bindings.ActivePaletteIndex];
-    ApplyBindings();
-    if (gBindingGUI:GetActive()) then
-        gBindingGUI:UpdatePalette();
-    end
+function exposed:Select(name,mode)
+    local page=P.find(bindings.JobBindings,name)
+    if not page then Error('Unknown palette: '..tostring(name)); return end
+    if gBindingGUI and gBindingGUI:GetActive() then Error('Finish editing the binding first.'); return end
+    mode=mode or (page.Name==selection.home and 'Auto' or 'Manual')
+    if P.set(selection,page.Name,mode) then refresh() end
+    if gController then gController:ResetTapChains() end
 end
 
-function exposed:NextPalette()
-    local paletteCount = #bindings.JobBindings.Palettes;
-    if (paletteCount == 1) then
-        Error('Current job only has one palette!');
-        return;
-    end
-    bindings.LastPaletteIndex = bindings.ActivePaletteIndex;
-    bindings.ActivePaletteIndex = bindings.ActivePaletteIndex + 1;
-    if (bindings.ActivePaletteIndex > paletteCount) then
-        bindings.ActivePaletteIndex = 1;
-    end
-    bindings.ActivePalette = bindings.JobBindings.Palettes[bindings.ActivePaletteIndex];
-    ApplyBindings();
-    if (gBindingGUI:GetActive()) then
-        gBindingGUI:UpdatePalette();
+local function cycle(direction)
+    local name=P.cycle(bindings.JobBindings,selection,direction)
+    if name then exposed:Select(name) end
+end
+function exposed:NextPalette() cycle(1) end
+function exposed:PreviousPalette() cycle(-1) end
+
+function exposed:Control(cmd,arg)
+    local cfg=bindings.JobBindings.Switching
+    if gBindingGUI and gBindingGUI:GetActive() and cmd~='why' then return Error('Finish editing the binding first.') end
+    if cmd=='home' or cmd=='unpin' then self:Select(selection.home,'Auto')
+    elseif cmd=='pin' then self:Select(arg or selection.active,'Pinned')
+    elseif cmd=='auto' then
+        if arg~='on' and arg~='off' then return Error('Use /vcb auto on or off.') end
+        local draft=self:Draft(bindings.abbr)
+        if draft then draft.Switching.On=arg=='on'; self:Commit(bindings.abbr,draft,self.revision) end
+    elseif cmd=='why' then
+        local info=not cfg.On and 'automatic switching off' or selection.waiting and 'waiting for context' or 'default'
+        local r=cfg.On and cfg.Rules[selection.rule]
+        if r then
+            local parts={}
+            for _,c in ipairs(r.Conditions) do
+                table.insert(parts,P.labels[c.Field]..' '..c.Op..' '..tostring(c.Value))
+            end
+            info='rule '..selection.rule..' ('..table.concat(parts,r.Any and ' or ' or ' and ')..')'..(selection.waiting and ' waiting' or '')
+        end
+        Message(selection.active..' ['..selection.mode..'] | Home: '..selection.home..' | '..info..
+            (selection.pending and (' | Pending: '..selection.pending) or ''))
     end
 end
 
 function exposed:HandleCommand(args)
-    if (#args < 3) then
-        return;
+    local cmd=(args[3] or ''):lower()
+    if cmd=='next' then return cycle(1) end
+    if cmd=='previous' then return cycle(-1) end
+    if cmd=='last' then return self:Select(selection.last) end
+    if cmd=='change' then return self:Select(args[4]) end
+    if cmd=='list' or cmd=='' then
+        for i,p in ipairs(bindings.JobBindings.Palettes) do
+            Message(string.format('[%d] %s%s',i,p.Name,p.Name==selection.active and ' - ACTIVE' or ''))
+        end
+        return
     end
-    
-    local cmd = string.lower(args[3]);
-
-    if (cmd == 'add') then
-        if (args[4] == nil) then
-            Error('Command Syntax: $H/tc palette add [name]$R.');
-            return;
-        end
-        local paletteName = string.lower(args[4]);
-        for _,palette in ipairs(bindings.JobBindings.Palettes) do
-            if (string.lower(palette.Name) == paletteName) then
-                Error('Palette already exists.');
-                return;
-            end
-        end
-        
-        local newPalette = { Name = args[4], Bindings = T{} };
-        bindings.JobBindings.Palettes:append(newPalette);
-        bindings.LastPaletteIndex = bindings.ActivePaletteIndex;
-        bindings.ActivePalette = newPalette;
-        bindings.ActivePaletteIndex = #bindings.JobBindings.Palettes;
-        ApplyBindings();
-        if (gBindingGUI:GetActive()) then
-            gBindingGUI:UpdatePalette();
-        end
-        Message('Created palette!');
-        WriteJob();
-    elseif (cmd == 'remove') then
-        if (args[4] == nil) then
-            Error('Command Syntax: $H/tc palette remove [name]$R.');
-            return;
-        end
-        if (#bindings.JobBindings.Palettes == 1) then
-            Error('Cannot remove last palette.');
-            return;
-        end
-        local paletteName = string.lower(args[4]);
-        for index,palette in ipairs(bindings.JobBindings.Palettes) do
-            if (string.lower(palette.Name) == paletteName) then
-                table.remove(bindings.JobBindings.Palettes, index);
-                if (index == bindings.ActivePaletteIndex) then
-                    bindings.ActivePalette = bindings.JobBindings.Palettes[1];
-                    bindings.ActivePaletteIndex = 1;
-                    bindings.LastPaletteIndex = 1;
-                    ApplyBindings();
-                    if (gBindingGUI:GetActive()) then
-                        gBindingGUI:UpdatePalette();
-                    end
-                end
-                Message('Removed palette!');
-                WriteJob();
-                return;
-            end
-        end
-        Error('Could not find palette to remove.');
-    elseif (cmd == 'rename') then
-        if (args[4] == nil) or (args[5] == nil) then
-            Error('Command Syntax: $H/tc palette rename [old name] [new name]$R.');
-            return;
-        end
-        local paletteName = string.lower(args[4]);
-        local newNameLower = string.lower(args[5]);
-        local targetPalette;
-        for index,palette in ipairs(bindings.JobBindings.Palettes) do
-            local lower = string.lower(palette.Name);
-            if (lower == paletteName) then
-                targetPalette = palette;
-            elseif (lower == newNameLower) then
-                Error('A palette with that name already exists.');
-                return;
-            end
-        end
-
-        if targetPalette then
-            targetPalette.Name = args[5];
-            Message('Renamed palette!');
-            WriteJob();
-            return;
-        end        
-        Error('Could not find palette to rename.');
-    elseif (cmd == 'list') then
-        for index,palette in ipairs(bindings.JobBindings.Palettes) do
-            Message(string.format('[%u] %s%s', index, palette.Name, (bindings.ActivePaletteIndex == index) and ' - $HACTIVE$R' or ''));
-        end
-    elseif (cmd == 'next') then
-        self:NextPalette();
-    elseif (cmd == 'previous') then
-        self:PreviousPalette();
-    elseif (cmd == 'change') then
-        if (args[4] == nil) then
-            Error('Command Syntax: $H/tc palette change [name]$R.');
-            return;
-        end
-        local paletteName = string.lower(args[4]);
-
-        for index,palette in ipairs(bindings.JobBindings.Palettes) do
-            if (string.lower(palette.Name) == paletteName) then
-                if (bindings.ActivePaletteIndex ~= index) then
-                    bindings.LastPaletteIndex = bindings.ActivePaletteIndex;
-                    bindings.ActivePalette = palette;
-                    bindings.ActivePaletteIndex = index;
-                    ApplyBindings();
-                    if (gBindingGUI:GetActive()) then
-                        gBindingGUI:UpdatePalette();
-                    end
-                end
-                return;
-            end
-        end
-        
-        Error('Could not find palette to change to.');
-    elseif (cmd == 'last') then        
-        local last = bindings.LastPaletteIndex;
-        local newPalette = bindings.JobBindings.Palettes[last];
-        if (newPalette == bindings.ActivePalette) then
-            Error('You have not changed palettes since previous palette edit.  You cannot return to last palette.');
-            return;
-        elseif (newPalette == nil) then
-            Error('Your last palette doesn\'t exist.  You cannot return to it.');
-            return;
-        end
-
-        bindings.LastPaletteIndex = bindings.ActivePaletteIndex;
-        bindings.ActivePalette = newPalette;
-        bindings.ActivePaletteIndex = last;
-        ApplyBindings();
-        if (gBindingGUI:GetActive()) then
-            gBindingGUI:UpdatePalette();
-        end
+    if cmd~='add' and cmd~='remove' and cmd~='rename' then return self:Select(args[3]) end
+    if gBindingGUI:GetActive() then return Error('Finish editing the binding first.') end
+    local draft=self:Draft(bindings.abbr)
+    if not draft then return end
+    local page,i=P.find(draft,args[4])
+    if cmd=='add' then
+        if not P.validName(draft,args[4]) then return Error('Enter a unique palette name.') end
+        table.insert(draft.Palettes,{Name=args[4],Bindings={}})
+    elseif not page then return Error('Palette not found.')
+    elseif cmd=='rename' then
+        if not P.rename(draft,page,args[5]) then return Error('Enter a unique palette name.') end
+    else
+        local problem=P.inUse(draft,page)
+        if problem then return Error(problem) end
+        table.remove(draft.Palettes,i)
     end
+    if self:Commit(bindings.abbr,draft,self.revision) and cmd=='add' then self:Select(args[4]) end
 end
 
-function exposed:Update()
-    ApplyBindings();
-end
-
-return exposed;
+return exposed
