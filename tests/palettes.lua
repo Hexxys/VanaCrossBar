@@ -106,7 +106,8 @@ addon={name='VanaCrossBar',version='3.0.0'}
 package.loaded.configfiles={replace=function(p,v) files[p]=v end}
 function LoadFile_s(path) return assert(loadstring(files[path]))() end
 function Error(msg) error(msg) end
-function Message(msg) assert(type(msg)=='string') end
+local lastMessage
+function Message(msg) assert(type(msg)=='string');lastMessage=msg end
 gBindingGUI={GetActive=function() return false end}
 gController={ResetTapChains=noop}
 gSettings={Controller='classic',SingleLayout='classic',DoubleLayout='classic',SingleScale=1,DoubleScale=1}
@@ -166,6 +167,8 @@ end
 ui.Selectable=ui.Button
 ui.Checkbox=ui.Button
 ui.TextColored=function(_,label) seen[label]=true end
+ui.TextUnformatted=function(label) seen[label]=true end
+ui.TextWrapped=ui.TextUnformatted
 package.loaded.imgui=ui
 package.loaded.scaling={}
 gConfigGUI=require('configgui')
@@ -183,4 +186,43 @@ click('Test');click('Simulate');click()
 eq(B.revision,version)
 click('About')
 assert(seen['VanaCrossBar  3.0.0'])
-print('Rules, simulation, context, transitions, commands, draft isolation, sidebar and preset save passed.')
+-- The live header must describe the saved setting, even if the session mode
+-- is internally Auto or the editor has a different, unsaved setting.
+cmd({'/vcb','auto','off'})
+cmd({'/vcb','why'})
+assert(lastMessage:find('Automatic switching is off',1,true) and not lastMessage:find('[Auto]',1,true))
+seen={}
+click('My palettes')
+assert(seen['Current job'] and seen['Active palette'] and seen['Automatic switching'] and seen['Off'])
+assert(seen['Include in Next / Previous'] and seen['Controller order    Base  >  Util'])
+click('Include in Next / Previous')
+seen={}; click()
+assert(seen['Controller order    Util'])
+eq(P.cycle(select(3,B:Current()),{active='Util'},1),'Base')
+click('Discard')
+seen={};click('Switching')
+assert(seen['Switch palettes automatically'] and seen['Starting palette'])
+assert(seen['1. Use Garuda when Pet name is Garuda###row'])
+click('Switch palettes automatically')
+seen={}; click()
+assert(seen['Save to turn automatic switching on.'] and seen['Off'])
+assert(not select(3,B:Current()).Switching.On)
+click('Save job'); seen={}; click()
+assert(seen['On'] and select(3,B:Current()).Switching.On)
+click('My palettes')
+cmd({'/vcb','pin','Util'})
+seen={}; click()
+assert(seen['Pinned. Rules would use Base.'] and seen['Resume rules'])
+click('Resume rules')
+eq(select(2,B:Current()).active,'Base')
+-- Changing the selected row edits that palette without switching in game.
+click('4. Util    0 bindings###row')
+click('Include in Next / Previous')
+click('Save job')
+seen={}; click()
+assert(seen['Use now'] and seen['Controller order    Base'])
+eq(select(2,B:Current()).active,'Base')
+click('Use now')
+eq(select(2,B:Current()).active,'Util')
+click('Rename');click('Cancel')
+print('Rules, simulation, transitions, commands, drafts, presets, live status and controller order passed.')

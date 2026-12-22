@@ -271,7 +271,7 @@ function exposed:Tick(now,busy)
     local ctx=self:Sample(now)
     if P.tick(bindings.JobBindings,selection,ctx,now,busy) then
         refresh()
-        if bindings.JobBindings.Switching.Notify then Message('Home: '..selection.home) end
+        if bindings.JobBindings.Switching.Notify then Message('Switched to '..selection.home) end
     end
 end
 
@@ -310,8 +310,12 @@ function exposed:Control(cmd,arg)
         local draft=self:Draft(bindings.abbr)
         if draft then draft.Switching.On=arg=='on'; self:Commit(bindings.abbr,draft,self.revision) end
     elseif cmd=='why' then
-        local info=not cfg.On and 'automatic switching off' or selection.waiting and 'waiting for context' or 'default'
-        local r=cfg.On and cfg.Rules[selection.rule]
+        if not cfg.On then
+            Message('Active palette: '..selection.active..' | Automatic switching is off. Starting palette: '..cfg.Home)
+            return
+        end
+        local info=selection.waiting and 'waiting for context' or 'no matching rule, automatic choice is the starting palette'
+        local r=cfg.Rules[selection.rule]
         if r then
             local parts={}
             for _,c in ipairs(r.Conditions) do
@@ -319,7 +323,8 @@ function exposed:Control(cmd,arg)
             end
             info='rule '..selection.rule..' ('..table.concat(parts,r.Any and ' or ' or ' and ')..')'..(selection.waiting and ' waiting' or '')
         end
-        Message(selection.active..' ['..selection.mode..'] | Home: '..selection.home..' | '..info..
+        local mode=selection.mode=='Pinned' and 'pinned' or selection.mode=='Manual' and 'chosen manually' or 'automatic'
+        Message('Active palette: '..selection.active..' ('..mode..') | Automatic choice: '..selection.home..' | '..info..
             (selection.pending and (' | Pending: '..selection.pending) or ''))
     end
 end

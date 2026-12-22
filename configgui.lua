@@ -172,7 +172,7 @@ function exposed:Render()
                 imgui.Text('gdifonts by ThornyFFXI')
                 imgui.TextWrapped('MIT License | Copyright (c) 2023 ThornyFFXI. See LICENSE and individual source notices.')
                 imgui.Separator()
-                imgui.TextWrapped('Open /vcb palettes to set up Home. Use /vcb why to check the selection, /vcb pin to hold it and /vcb home to resume. The /tc alias still works.')
+                imgui.TextWrapped('Open /vcb palettes to set up automatic switching. Use /vcb why to explain the active palette, /vcb pin to keep it and /vcb home to resume. The /tc alias still works.')
             else
                 if state.Section=='Layouts' then
                     imgui.TextColored(header, 'Single Layout');

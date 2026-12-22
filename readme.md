@@ -8,7 +8,7 @@ A controller crossbar for Ashita v4 with adaptive action priorities, multi-tap t
 
 - VanaCrossBar imports existing tCrossBar profiles and resources on first use. Existing adaptive, single-action, multi-tap and Equip first bindings still work.
 - Manage palettes graphically, edit another job, duplicate a page, reorder the cycle or keep a page out of it.
-- Choose a dynamic Home with optional per-job rules, starter presets, manual visits and pinning.
+- Switch palettes automatically with per-job rules, or pin one to keep it active.
 - Inspect live conditions and simulate rule outcomes without executing macros.
 
 ## Install or upgrade
@@ -16,29 +16,36 @@ A controller crossbar for Ashita v4 with adaptive action priorities, multi-tap t
 1. Exit the game and back up your addon settings. Extract the release ZIP at the Ashita root. Check for `addons/VanaCrossBar/VanaCrossBar.lua`. Developers cloning the repo should initialize the gdifonts submodule.
 2. Replace the old startup line with `/addon load vanacrossbar`, or load it manually. **Load only one crossbar.** Both listen to the same controller inputs and recognize `/tc`. A legacy folder warning can appear even if tCrossBar is unloaded.
 3. On first load, if `config/addons/VanaCrossBar` does not exist, the addon copies the entire `config/addons/tCrossBar` tree, including character folders, bindings and custom resources. It stages the copy before activating it. An existing destination is always left alone. Files customized directly inside the old installed addon are outside that tree.
-4. Open `/vcb` and check **Layouts**, **Controller** and **Button map**. Use **Components** to show the palette name on either display. If migrating, check your old pages before enabling Auto.
+4. Open `/vcb` and check **Layouts**, **Controller** and **Button map**. Use **Components** to show the palette name on either display. If migrating, check your old pages before enabling automatic switching.
 
 For rollback, unload VanaCrossBar and restore the previous startup line. The original settings remain separate. Later changes are not synchronized.
 
 ## Quick start for Summoner
 
-1. Open `/vcb palettes`. Select **SMN** in **Edit job**. Review the imported pages under **My palettes**. Set Base as the default Home if necessary.
+1. Open `/vcb palettes`. Select **SMN** in **Job to edit**. Review the imported pages under **My palettes**. To start on Base, select it and choose **Set as starting palette**.
 2. Open **Switching**, choose **Match active avatar** and click **Preview preset**. Review the matches. Spaces, hyphens and underscores are ignored for pet names. You can map Fire Spirit to FireSpirit, skip a row or create missing palettes.
-3. Optionally exclude mapped pages from manual cycling. If a gear script already sends `/tc palette change`, either retire those lines or enable **Ignore /tc palette change while Auto is enabled**. This filter covers every command of that form on this job, including macros. Use `/vcb palette change` for deliberate changes. Gear swaps remain with the gear script.
+3. Choose **Skip mapped palettes in Next / Previous** if you want to skip other avatars on the controller. If a gear script already sends `/tc palette change`, either retire those lines or enable **Ignore /tc palette change during automatic switching**. This filter covers every command of that form on this job, including macros. Use `/vcb palette change` for deliberate changes. Gear swaps remain with the gear script.
 4. Choose **Add preset**, then **Test**. Toggle **Simulate** and try Pet present with Garuda, another avatar, and no pet. Inspect the resulting bindings. Turn off Simulate to see live conditions again.
 5. Return to **Switching**, review the rule order and **Save job**. Close the editor. Summon and release an avatar. Use `/vcb why` to inspect the live decision.
 
 ## Working with palettes
 
-**My palettes** shows the number of overrides on each page. Type a name before choosing New, Duplicate or Rename. Use the drag handle or Up and Down to reorder pages. The current default and pages referenced by rules are protected from deletion. Rename updates rule references. Check any hand-written commands that use an old name.
+**Current job** and **Active palette** tell you which bindings you are using in game. **Job to edit** controls which settings you see. Selecting a palette under **My palettes** lets you inspect or edit it. To switch your crossbar to that palette, choose **Use now**. This is available on your current job after you save or discard any edits.
+
+- Choose **New palette**, **Duplicate** or **Rename**, then enter a name. Renaming updates rule references. Check any hand-written commands that use the old name.
+- **Include in Next / Previous** controls which palettes the controller cycles through. For example, if you uncheck Util and save, the controller skips it. You can still select Util directly or use it in a rule. With automatic switching on, the automatic choice always comes first, even when unchecked.
+- Drag the handles or use **Up** and **Down** to change the order. Check the preview below the checkbox before saving.
+- To delete the starting palette, choose another starting palette first. To delete a palette used by a rule, update that rule first.
 
 Choose a layer and click a slot to edit its palette override. The row shows whether the effective binding comes from Palette, Job or Global. Bind updates this draft. Empty removes the override and exposes any inherited binding. Use normal Bind Mode for job and global bindings. **Show all** helps when editing a different job. The action catalog otherwise uses the currently loaded character.
 
 **Save job** commits a draft. **Discard** reloads it. Save or discard before changing the edited job. Changing your actual job or editing live bindings can make a draft stale. The editor requires reloading it rather than overwriting newer data. Unsaved changes do not survive addon unload.
 
-### Home and rules
+### Starting palette and automatic switching
 
-Auto starts off. A job starts on its default Home, initially the first imported palette. With Auto on, the first matching enabled rule determines Home. If no rule matches, the default wins. An unresolved higher-priority rule holds the last reliable Home. Unknown pet data is different from confirmed absence.
+The **Starting palette** opens when you switch to the job. It defaults to the first imported palette. **Switch palettes automatically** is off by default. Turn it on to let the first matching enabled rule choose your palette. If none match, you return to the starting palette. If a higher-priority rule is waiting for game data, the current choice stays in place.
+
+For example, a Summoner can start on Base, switch to Garuda while she is summoned, and return to Base when she leaves. **Use now** lets you switch to Util until the rules choose a different palette. **Pin palette** keeps Util active through rule changes. Choose **Resume rules** to return to the automatic choice.
 
 - Choose **Switching** to add rules, reorder them and choose **Match all** or **Match any** within a rule. Presets add editable rules at the end. Put exceptions above general rules.
 - Conditions include subjob, effective main and subjob levels, engagement, party or alliance size, exact zone, pet presence and pet name. Party counts include yourself. Alliance size counts active members across all three groups. Engaged refers to the character's engagement state.
@@ -53,10 +60,10 @@ Auto starts off. A job starts on its default Home, initially the first imported 
 | `/vcb` or `/vanacrossbar` | Open configuration. The old `/tc` alias still works. |
 | `/vcb palettes` | Open My palettes. |
 | `/vcb auto on` or `/vcb auto off` | Save the automatic switching preference for the current job. |
-| `/vcb palette Util` | Visit Util manually until the resolved Home changes. |
+| `/vcb palette Util` | Use Util until the automatic choice changes. |
 | `/vcb pin` or `/vcb pin Craft` | Hold the current or named palette through context changes. |
-| `/vcb home` or `/vcb unpin` | Return to the current Home. |
-| `/vcb why` | Show the active palette, mode, Home and matching rule. |
+| `/vcb home` or `/vcb unpin` | Resume automatic switching, or return to the starting palette if switching is off. |
+| `/vcb why` | Explain the active palette and automatic switching status. |
 
 Choose **Command → Palette shortcut** in the binding editor to put common controls on a button. Use quotes around palette names with spaces. Pin and manual selection are session state, cleared on main job change or reload.
 
@@ -142,7 +149,7 @@ Most of the options in the binding menu are self-explanatory, but scope may need
 
 ## Palette commands
 
-Use the original commands below or substitute `/vcb` for `/tc`. Hold the matching trigger and shoulder button to cycle (by default R2 + R1 for next and L2 + L1 for previous). When Auto is enabled, Home always appears once in the cycle, followed by the other included pages.
+Use the original commands below or substitute `/vcb` for `/tc`. Hold the matching trigger and shoulder button to cycle (by default R2 + R1 for next and L2 + L1 for previous). With automatic switching on, the automatic choice appears once, followed by the other included palettes.
 
 **/tc palette add [required: name]**
 This will add a palette on your current job.

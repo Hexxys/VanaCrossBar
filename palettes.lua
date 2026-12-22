@@ -52,7 +52,7 @@ function P.rename(job,page,name)
 end
 
 function P.inUse(job,page)
-    if #job.Palettes==1 or job.Switching.Home==page.Name then return 'Choose another default Home first.' end
+    if #job.Palettes==1 or job.Switching.Home==page.Name then return 'Choose another starting palette first.' end
     for i,r in ipairs(job.Switching.Rules) do
         if r.Target==page.Name then return 'Used by rule '..i..'. Change the rule first.' end
     end
@@ -103,7 +103,7 @@ end
 
 function P.validate(job)
     local cfg=job.Switching
-    if not P.find(job,cfg.Home) then return 'Choose a default Home.' end
+    if not P.find(job,cfg.Home) then return 'Choose a starting palette.' end
     for i,r in ipairs(cfg.Rules) do
         if not P.find(job,r.Target) or type(r.Conditions)~='table' or #r.Conditions==0 then
             return 'Rule '..i..' needs a palette and condition.'
@@ -184,12 +184,18 @@ function P.set(s,name,mode)
     return changed
 end
 
-function P.cycle(job,s,direction)
+-- The editor shows the same route the controller follows.
+function P.cycleList(job,home)
     local names={}
-    if job.Switching.On then names[1]=s.home end
+    if job.Switching.On then names[1]=home end
     for _,page in ipairs(job.Palettes) do
         if page.Cycle~=false and page.Name~=names[1] then table.insert(names,page.Name) end
     end
+    return names
+end
+
+function P.cycle(job,s,direction)
+    local names=P.cycleList(job,s.home)
     if #names==0 then return end
     for i,name in ipairs(names) do
         if name==s.active then return names[(i-1+direction)%#names+1] end

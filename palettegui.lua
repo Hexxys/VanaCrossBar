@@ -7,6 +7,11 @@ local quiet={0.69,0.78,0.84,1}
 local amber={1,0.76,0.42,1}
 local function title(s) im.TextColored(mint,s) end
 local function text(s) im.TextUnformatted(s) end
+local function wrapped(s)
+    im.PushTextWrapPos(0)
+    text(s)
+    im.PopTextWrapPos()
+end
 local function line() im.SameLine() end
 local function sep() im.Separator() end
 local function button(name,disabled)
@@ -112,17 +117,18 @@ local function preview(job,page,editable)
     for i=2,combos.GetMaxComboLayers() do
         layer(combos.GetBothState(3,i)); layer(combos.GetBothState(4,i))
     end
-    text('Layer'); line()
+    text('Trigger layer'); line()
     local chosen=combo('layer',combos.GetComboPrefix(d.layer),layers,108)
     if chosen then d.layer=states[chosen] end
-    line(); im.TextColored(quiet,editable and 'Select a slot to edit its palette override' or 'Preview only')
+    line(); im.TextColored(quiet,editable and 'Select a button to edit this palette' or 'Preview only')
+    im.TextColored(quiet,string.format('%-10s %-11s %s','Button','Set by','Action'))
     for i=1,8 do
         local key=combos.GetButtonAlias(d.layer,i)
         local own=page.Bindings[key]
         local binding=own or job.Default[key] or global[key]
         local where=own and 'Palette' or job.Default[key] and 'Job' or binding and 'Global' or '-'
         local label=binding and (binding.ActionType=='Adaptive' and ('Adaptive / '..binding.Entries[1].Label) or binding.Label) or 'Empty'
-        local row=string.format('%-10s %-9s %s',key,where,label)
+        local row=string.format('%-10s %-11s %s',key,where,label)
         if editable then
             if im.Selectable(row..'###slot'..i,false) then
                 gBindingGUI:EditPalette(d.layer,i,binding,d.abbr..' / '..page.Name,function(value)
@@ -134,56 +140,93 @@ local function preview(job,page,editable)
     end
 end
 
+local function pageActions(job,p)
+    if d.remove==p then
+        text('Delete this palette and its bindings?'); line()
+        if button('Confirm delete',P.inUse(job,p)) then
+            table.remove(job.Palettes,d.index)
+            d.index=math.min(#job.Palettes,d.index)
+            d.remove=nil; dirty()
+            return true
+        end
+        line(); if button('Cancel') then d.remove=nil end
+    elseif d.operation then
+        text('Name'); line()
+        im.SetNextItemWidth(184)
+        if d.focusName then im.SetKeyboardFocusHere(0); d.focusName=nil end
+        im.InputTextWithHint('##page','New palette name',d.name,41,0)
+        local name=d.name[1]
+        local valid=P.validName(job,name)
+        line()
+        if button(d.operation..'##apply',not valid) then
+            if d.operation=='Rename' then P.rename(job,p,name)
+            else
+                local bindings=d.operation=='Duplicate' and P.copy(p.Bindings) or {}
+                table.insert(job.Palettes,{Name=name,Bindings=bindings})
+                d.index,d.scroll=#job.Palettes,'pages'
+            end
+            dirty()
+            d.operation=nil
+            return true
+        end
+        line(); if button('Cancel') then d.operation=nil end
+        if name~='' and not valid and not (d.operation=='Rename' and name==p.Name) then im.TextColored(amber,'Choose a unique name without # or quotes.') end
+    else
+        for _,label in ipairs({'New palette','Duplicate','Rename'}) do
+            if button(label) then
+                d.operation,d.name,d.focusName=label,{label=='Rename' and p.Name or ''},true
+            end
+            line()
+        end
+        local reason=P.inUse(job,p)
+        if button('Delete',reason) then d.remove=p end
+        if reason then im.ShowHelp('Cannot delete this palette. '..reason) end
+    end
+end
+
 local function pages(job)
     local list=job.Palettes
+    local abbr,s,liveJob=gBindings:Current()
     local old=list[d.index]
-    if d.remove and d.remove~=old then d.remove=nil end
     d.index=ordered('pages',list,d.index,function(p)
         local count=0
         for _ in pairs(p.Bindings) do count=count+1 end
-        return p.Name..'    '..count..' binds'..(p.Name==job.Switching.Home and '    Default' or '')..
-            (p.Cycle==false and '    Skip in cycle' or '')
-    end,136)
+        return p.Name..'    '..count..(count==1 and ' binding' or ' bindings')..
+            (p.Name==job.Switching.Home and '    Starting palette' or '')
+    end,math.min(136,18+26*#list))
     local p=list[d.index]
-    if old~=p then d.remove=nil; d.name={''} end
+    if old~=p then d.remove,d.operation=nil,nil end
     line()
-    if toggle('In manual cycle',p,'Cycle',true) then dirty() end
-    line()
-    if button('Set default Home',job.Switching.Home==p.Name) then job.Switching.Home=p.Name; dirty() end
-    im.SetNextItemWidth(174)
-    im.InputTextWithHint('##page','Palette name',d.name,41,0)
-    local name=d.name[1]
-    local valid=P.validName(job,name)
-    line()
-    local add=button('New',not valid)
-    line()
-    local duplicate=button('Duplicate',not valid)
-    line()
-    if button('Rename',not valid) then P.rename(job,p,name); d.name={''}; dirty() end
-    line()
-    local reason=P.inUse(job,p)
-    if button('Delete',reason) then d.remove=p end
-    if add or duplicate then
-        table.insert(list,{Name=name,Bindings=duplicate and P.copy(p.Bindings) or {}})
-        d.index,d.scroll,d.name,d.remove=#list,'pages',{''},nil
-        dirty()
-        return
-    end
-    if d.remove==p then
-        text('Delete this palette and its overrides?'); line()
-        if button('Confirm',reason) then
-            table.remove(list,d.index); d.index=math.min(#list,d.index); d.remove=nil; dirty(); return
-        end
-        line(); if button('Cancel') then d.remove=nil end
-    elseif reason then im.TextColored(quiet,'Delete locked. '..reason)
-    elseif name~='' and not valid then im.TextColored(amber,'Choose a unique name without # or quotes.') end
+    if button('Set as starting palette',job.Switching.Home==p.Name) then job.Switching.Home=p.Name; dirty() end
+    im.ShowHelp('This palette opens when you switch to this job. Automatic switching also uses it when no rule matches.')
+    if pageActions(job,p) then return end
     sep()
-    text(p.Name)
-    if d.abbr==gBindings:Current() and not d.dirty then
-        line(); if button('Use') then gBindings:Select(p.Name) end
-        line(); if button('Pin') then gBindings:Select(p.Name,'Pinned') end
-        line(); if button('Home') then gBindings:Control('home') end
+    title('Editing palette'); line(); text(p.Name)
+    if d.abbr==abbr and not d.dirty then
+        if #p.Name<=19 then line() end
+        if button('Use now',s.active==p.Name) then gBindings:Select(p.Name) end
+        if liveJob.Switching.On then
+            im.ShowHelp('Switch now. Rules take over again when they choose a different palette.')
+            line()
+            if button('Pin palette',s.mode=='Pinned' and s.active==p.Name) then gBindings:Select(p.Name,'Pinned') end
+            im.ShowHelp('Keep this palette through rule changes. Choose Resume rules to follow automatic switching again.')
+            if s.mode~='Auto' then
+                line(); if button('Resume rules') then gBindings:Control('home') end
+            end
+        elseif s.active~=s.home then
+            line(); if button('Return to start') then gBindings:Control('home') end
+        end
     end
+    if toggle('Include in Next / Previous',p,'Cycle',true) then dirty() end
+    im.ShowHelp('The controller skips unchecked palettes when cycling. You can still select them directly or use them in a rule. The current automatic choice is always included.')
+    local cfg=job.Switching
+    local current=d.abbr==abbr and liveJob.Switching.On and not d.dirty
+    local route=P.cycleList(job,current and s.home or cfg.Home)
+    local label=cfg.On and not current and 'Order if no rule matches' or 'Controller order'
+    local order=#route==0 and 'No palettes included' or table.concat(route,'  >  ')
+    wrapped(label..'    '..order)
+    if cfg.On then im.TextColored(quiet,'The automatic choice is always first in the controller order.') end
+    sep()
     preview(job,p,true)
 end
 
@@ -240,7 +283,7 @@ end
 local function summary(r)
     local terms={}
     for _,c in ipairs(r.Conditions) do terms[#terms+1]=describe(c) end
-    return (r.Enabled==false and '[Off] ' or '')..r.Target..'   /   '..table.concat(terms,r.Any and ' OR ' or ' AND ')
+    return (r.Enabled==false and '[Off] ' or '')..'Use '..r.Target..' when '..table.concat(terms,r.Any and ' OR ' or ' AND ')
 end
 local function editConditions(r)
     local remove
@@ -269,7 +312,7 @@ local function editConditions(r)
 end
 
 local function templates(job,ctx)
-    title('Quick setup'); line()
+    title('Rule preset'); line()
     local pick=combo('template',P.templates[d.template],P.templates,218)
     if pick then
         for i,name in ipairs(P.templates) do if name==pick then d.template=i end end
@@ -289,6 +332,7 @@ local function templates(job,ctx)
     local count=0
     if many then
         toggle('Create missing palettes',d,'create')
+        text(d.template==1 and 'Avatar' or 'Subjob'); im.SameLine(190,0); text('Switch to palette')
         im.BeginChild('mappings',{0,175},ImGuiChildFlags_Borders)
     end
     for i,r in ipairs(d.suggestions) do
@@ -301,7 +345,7 @@ local function templates(job,ctx)
         else
             editConditions(r)
         end
-        if many then im.SameLine(190,0) end
+        if many then im.SameLine(190,0) else text('Switch to palette'); line() end
         local name=combo('dest',r.Target or (d.create and not r.skip and ('New: '..r.Suggested) or '(Skip)'),choices,220)
         if name then
             r.skip=name=='(Skip)'
@@ -313,12 +357,12 @@ local function templates(job,ctx)
         im.PopID()
     end
     if many then im.EndChild() end
-    if many then toggle('Exclude mapped pages from manual cycling',d,'exclude') end
+    if many then toggle('Skip mapped palettes in Next / Previous',d,'exclude') end
     if d.template==1 then
-        im.TextWrapped('With no pet, Home falls back to the default. If a gear script also changes palettes, use the filter below.')
-        if toggle('Ignore /tc palette change while Auto is enabled',job.Switching,'IgnoreLegacy') then dirty() end
+        im.TextWrapped('With no pet, the starting palette applies unless another rule matches. If a gear script also changes palettes, use the filter below.')
+        if toggle('Ignore /tc palette change during automatic switching',job.Switching,'IgnoreLegacy') then dirty() end
     end
-    text(count..' mapped. Adds new rules at the end and enables Auto.')
+    text(count..' mapped. Adds new rules at the end and turns on automatic switching.')
     if button('Add preset',count==0) then
         local rules=job.Switching.Rules
         d.rule=#rules+1
@@ -353,17 +397,25 @@ end
 
 local function rules(job,ctx)
     local cfg=job.Switching
-    if toggle('Auto',cfg,'On') then dirty() end
-    line(); text('Default Home'); line()
+    if toggle('Switch palettes automatically',cfg,'On') then dirty() end
+    if cfg.On then
+        im.TextWrapped('The first matching rule picks the palette. If none match, the starting palette is used.')
+    else
+        im.TextWrapped('You choose when to switch palettes. Your rules stay off. The starting palette opens when you switch to this job.')
+    end
+    text('Starting palette'); line()
     local pick=combo('home',cfg.Home,names(job),165)
     if pick then cfg.Home=pick; dirty() end
+    im.ShowHelp('Used when you switch to this job and when no rule matches.')
     sep()
     templates(job,ctx)
     if d.suggestions then return end
     sep()
-    title('Rules'); line(); im.TextColored(quiet,'First match wins. Drag :: to reorder.')
+    title('Switching rules'); line(); im.TextColored(quiet,'Checked from top to bottom. Drag :: to reorder.')
     local list=cfg.Rules
-    if #list>0 then
+    if #list==0 then
+        im.TextWrapped('No rules yet. Preview a preset or add a rule to choose a palette for a specific situation.')
+    else
         d.rule=ordered('rules',list,d.rule,summary,119)
         line()
         if button('Remove rule') then
@@ -373,18 +425,18 @@ local function rules(job,ctx)
         end
         line()
     end
-    if button('+ Rule') then
+    if button('+ Add rule') then
         table.insert(list,P.rule('Engaged',true,cfg.Home))
         d.rule=#list; d.scroll='rules'; dirty()
     end
     local r=list[d.rule]
     if r then
         sep()
-        if toggle('Enabled',r,'Enabled',true) then dirty() end
+        if toggle('Enable rule',r,'Enabled',true) then dirty() end
         line()
         local match=combo('mode',r.Any and 'Match any' or 'Match all',{'Match all','Match any'},122)
         if match then r.Any=match=='Match any'; dirty() end
-        line(); text('Use'); line()
+        line(); text('Switch to'); line()
         local target=combo('target',r.Target,names(job),160)
         if target then r.Target=target; dirty() end
         editConditions(r)
@@ -397,7 +449,7 @@ local function rules(job,ctx)
         if toggle('Show mode beside palette name',cfg,'Indicator',true) then dirty() end
         im.ShowHelp('Turn on palette names in Components for each display you use.')
         if toggle('Announce automatic switches in chat',cfg,'Notify') then dirty() end
-        if toggle('Ignore /tc palette change while Auto is enabled',cfg,'IgnoreLegacy') then dirty() end
+        if toggle('Ignore /tc palette change during automatic switching',cfg,'IgnoreLegacy') then dirty() end
         im.ShowHelp('Use this with legacy gear scripts. Native /vcb commands remain available.')
     end
 end
@@ -431,21 +483,21 @@ local function test(job,live)
     end
     sep()
     local target,index=P.evaluate(job,ctx)
-    title('Rule result    '..(target or 'Waiting for data'))
-    if not job.Switching.On then im.TextColored(amber,'Auto is off. This previews the rule order.') end
+    title('Rule result'); line(); text(target or 'Waiting for data')
+    if not job.Switching.On then im.TextColored(amber,'Automatic switching is off. This is a preview only.') end
     for i,r in ipairs(job.Switching.Rules) do
         local status=r.Enabled==false and 'Off' or (index>0 and i>index) and 'Skipped' or
             i==index and (target and 'Match' or 'Unknown') or 'No match'
         im.TextColored(i==index and mint or quiet,status)
         im.SameLine(115,0)
-        text(summary(r))
+        wrapped(summary(r))
     end
-    if index==0 then text('Default Home') end
+    if index==0 then text('No rule matched. Using the starting palette.') end
     if target then sep(); preview(job,P.find(job,target),false) end
 end
 
 function M.render(tab)
-    local abbr,s=gBindings:Current()
+    local abbr,s,activeJob=gBindings:Current()
     if not abbr then text('Log in to configure palettes.'); return end
     if not d or (not d.dirty and d.revision~=gBindings.revision) then load(abbr) end
     if not d.job or d.revision~=gBindings.revision then
@@ -454,40 +506,64 @@ function M.render(tab)
         return
     end
     im.BeginDisabled(gBindingGUI:GetActive())
-    text('Edit job'); line()
+    local auto=activeJob.Switching.On
+    im.TextColored(quiet,'Current job'); line(); text(abbr)
+    im.SameLine(160,0); im.TextColored(quiet,'Active palette'); line(); text(s.active)
+    im.TextColored(quiet,'Automatic switching'); line()
+    if auto then title('On') else text('Off') end
+    if auto then
+        line()
+        if s.mode=='Pinned' then
+            text(s.waiting and 'Pinned. Waiting for game data.' or 'Pinned. Rules would use '..(s.pending or s.home)..'.')
+        elseif s.waiting then
+            im.TextColored(amber,'Waiting for game data. Keeping the active palette.')
+        elseif s.pending then
+            text('Waiting to switch to '..s.pending)
+        elseif s.mode=='Manual' then
+            text('Manual choice. Rules would use '..s.home..'.')
+        elseif s.rule and s.rule>0 then
+            text('Selected by switching rule '..s.rule..'.')
+        else
+            text('Using the starting palette.')
+        end
+        im.ShowHelp('Automatic changes wait for you to leave My palettes or Switching and finish any controller input or macros.')
+    end
+    sep()
+    text('Job to edit'); line()
     im.BeginDisabled(d.dirty==true)
     local chosen=combo('job',d.abbr,P.jobs,86)
     im.EndDisabled()
     if chosen and chosen~=d.abbr then load(chosen) end
     if not d.job then im.EndDisabled(); return end
     if tab~='Switching' then d.suggestions=nil end
-    line(); text('Live '..abbr..'   '..s.active..' ['..s.mode..']')
-    line(); im.TextColored(mint,'Home '..s.home)
-    if d.abbr~=abbr then im.TextColored(amber,'Editing another job. Live data still belongs to '..abbr..'.') end
-    if s.waiting and select(3,gBindings:Current()).Switching.On then
-        im.TextColored(amber,'Waiting for context. Keeping the current page.')
-    elseif s.pending then
-        im.TextColored(amber,'Next Home: '..s.pending..' when stable and controls are free.')
+    if d.abbr~=abbr then
+        line(); im.TextColored(amber,'Editing another job. Your active job stays the same.')
     end
     local live=gBindings:Sample(os.clock()) or {}
-    im.BeginChild('content'..tab,{0,392},ImGuiChildFlags_Borders)
+    -- Reserve the last row for Save and Discard, even when the header wraps.
+    im.BeginChild('content'..tab,{0,-36},ImGuiChildFlags_Borders)
     if tab=='Palettes' then pages(d.job)
     elseif tab=='Switching' then rules(d.job,live)
     else test(d.job,live) end
     im.EndChild()
     local issue=P.validate(d.job)
-    if d.dirty then im.TextColored(amber,issue or 'Unsaved job changes')
-    else im.TextColored(quiet,d.notice or 'Changes apply only when saved.') end
     if button('Save job',not d.dirty or d.suggestions~=nil or issue~=nil) then
-        local job=d.abbr
+        local job,index,layer,rule=d.abbr,d.index,d.layer,d.rule
         if gBindings:Commit(job,d.job,d.revision) then
             load(job)
-            d.notice='Saved '..job..'. Close the editor to resume Auto.'
+            d.index,d.layer,d.rule=index,layer,rule
+            d.notice='Saved '..job..' settings.'
         end
     end
     line()
     if button('Discard',not d.dirty and not d.suggestions) then load(d.abbr) end
-    if d.suggestions then line(); text('Add or cancel the preset first.') end
+    line()
+    if d.suggestions then text('Add or cancel the preset first.')
+    elseif d.dirty and not issue and d.abbr==abbr and (not not auto)~=(not not d.job.Switching.On) then
+        im.TextColored(amber,'Save to turn automatic switching '..(auto and 'off.' or 'on.'))
+    elseif d.dirty then im.TextColored(amber,issue or 'Unsaved changes for '..d.abbr)
+    elseif d.notice then title(d.notice)
+    else im.TextColored(quiet,'Editing '..d.abbr..' settings') end
     im.EndDisabled()
 end
 
