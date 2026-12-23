@@ -44,6 +44,7 @@ local defaultSettings = T{
     ShowSkillchainIcon = true,
     ShowSkillchainAnimation = true,
     ShowTrigger = true,
+    ShowControllerFeedback = true,
     ShowReadyPulse = true,
     ReadyPulseHz = 1.0,
     ReadyPulseMinAlpha = 0.45,
@@ -68,6 +69,8 @@ local defaultSettings = T{
 
     --Controller Tab..
     Controller = 'dualsense',
+    PaletteView = 'Visual',
+    SteamButtonArt = false,
     BindMenuTimer = 1,
     TapTimer = 0.4,
 };

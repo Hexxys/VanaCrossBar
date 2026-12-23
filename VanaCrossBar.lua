@@ -21,7 +21,7 @@
 
 addon.name      = 'VanaCrossBar';
 addon.author    = 'Thorny + Hexxys';
-addon.version   = '3.0.0';
+addon.version   = '3.1.0';
 addon.desc      = 'A controller crossbar with adaptive bindings and context-aware palettes.';
 addon.link      = 'https://github.com/Hexxys/VanaCrossBar';
 

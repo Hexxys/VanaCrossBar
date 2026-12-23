@@ -112,6 +112,66 @@ function Combos.GetComboPrefix(comboState)
     return nil;
 end
 
+-- User-facing names follow the exact map used by controller:Trigger. Keep
+-- GetButtonAlias separate so changing controllers never renames saved slots.
+local xboxNames={L1='LB',R1='RB',L2='LT',R2='RT',L3='LS',R3='RS'}
+local function mapped(member,fallback)
+    local layout=gController and gController.Layout
+    local name=layout and layout.Name or gSettings.Controller
+    local controls=gSettings.Controls and gSettings.Controls[name]
+    local raw=(controls and controls[member]) or (layout and layout.Defaults and layout.Defaults[member])
+    if not raw then return fallback end
+    if name and name:lower()=='xbox' then raw=xboxNames[raw] or raw end
+    local label=raw:gsub('^Dpad_', 'D-pad '):gsub('_',' ')
+    return label
+end
+
+function Combos.GetButtonLabel(index)
+    return mapped('Macro'..index,'Button '..index)
+end
+
+function Combos.GetLayerLabel(state)
+    local left,right=mapped('ComboLeft','LT'),mapped('ComboRight','RT')
+    local prefix=Combos.GetComboPrefix(state)
+    if not prefix then return '-' end
+    local base=prefix:match('^%a+')
+    local label=base=='LT' and left or base=='RT' and right or
+        base=='LTRT' and (left..' + '..right) or (right..' + '..left)
+    local taps=Combos.GetTapCount(state)
+    return taps>1 and label..' x'..taps or label
+end
+
+-- Map remapped buttons back to physical positions. Custom inputs without a
+-- natural position occupy the remaining spaces in their original order.
+function Combos.ButtonPositions()
+    local layout=gController and gController.Layout
+    local controls=layout and gSettings.Controls and gSettings.Controls[layout.Name]
+    local defaults=layout and layout.Defaults
+    local positions,used={},{}
+    if controls and defaults then
+        for i=1,8 do
+            local actual=controls['Macro'..i]
+            for j=1,8 do
+                if actual and actual==defaults['Macro'..j] and not used[j] then
+                    positions[i],used[j]=j,true
+                    break
+                end
+            end
+        end
+    end
+    for i=1,8 do
+        if not positions[i] and not used[i] then positions[i],used[i]=i,true end
+    end
+    local free=1
+    for i=1,8 do
+        if not positions[i] then
+            while used[free] do free=free+1 end
+            positions[i],used[free]=free,true
+        end
+    end
+    return positions
+end
+
 function Combos.GetButtonAlias(comboState, buttonIndex)
     local prefix = Combos.GetComboPrefix(comboState);
     if (prefix == nil) then

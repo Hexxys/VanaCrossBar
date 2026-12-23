@@ -102,8 +102,14 @@ pet=0xffff;eq(live.read(15,100).Pet,nil)
 pet=5;eq(live.read(15,500),nil)
 ashita={fs={exists=function(p) return files[p]~=nil end,create_directory=yes,get_directory=function() return {'classic.lua'} end},
     events={register=function(e,_,fn) events[e]=fn end}}
-addon={name='VanaCrossBar',version='3.0.0'}
-package.loaded.configfiles={replace=function(p,v) files[p]=v end}
+local entry=assert(io.open('VanaCrossBar.lua','r'))
+local addonVersion=assert(entry:read('*a'):match("addon%.version%s*=%s*'(%d+%.%d+%.%d+)'"))
+entry:close()
+addon={name='VanaCrossBar',version=addonVersion}
+package.loaded.configfiles={
+    replace=function(p,v) files[p]=v end,
+    replacePair=function(g,gv,j,jv) files[g],files[j]=gv,jv end,
+}
 function LoadFile_s(path) return assert(loadstring(files[path]))() end
 function Error(msg) error(msg) end
 local lastMessage
@@ -156,11 +162,51 @@ cmd({'/vcb','why'})
 local hit,seen,disabled=nil,{},{}
 local ui=setmetatable({},{__index=function() return noop end})
 ui.Begin=yes
+local draw=setmetatable({},{__index=function() return noop end})
+local cursor,tiles,viewSaves={}, {}, 0
+local width,tileSize,children,styles=540,nil,{},0
+local marks={}
+function ui.BeginChild(id,size) children[id]=size end
+function ui.PushStyleVar() styles=styles+1 end
+function ui.PopStyleVar(count) styles=styles-(count or 1); assert(styles>=0) end
+function ui.GetColorU32(color) return color end
+function draw:AddCircleFilled() marks.circles=marks.circles+1 end
+function draw:PathLineTo(p) table.insert(marks.path,p) end
+function draw:PathFillConvex(color)
+    table.insert(marks.keys,{points=marks.path,brightness=color[1]})
+    marks.path={}
+end
+function draw:AddTriangleFilled() marks.arrows=marks.arrows+1 end
+function draw:AddLine(_,_,color)
+    if color[2]>0.9 and color[1]<0.6 then marks.green=true end
+end
+function ui.GetWindowDrawList() return draw end
+function ui.GetCursorScreenPos() return 0,0 end
+function ui.SetCursorScreenPos(pos) cursor=pos end
+function ui.GetContentRegionAvail() return width,350 end
+function ui.GetFrameHeightWithSpacing() return 30 end
+function ui.GetTextLineHeight() return 13 end
+function ui.CalcTextSize(t) return #t*7,13 end
+function draw:AddText(_,_,t) seen[t]=true end
+settings={save=function() viewSaves=viewSaves+1 end}
+local defaults={ComboLeft='L2',ComboRight='R2',Macro1='Dpad_Up',Macro2='Dpad_Right',
+    Macro3='Dpad_Down',Macro4='Dpad_Left',Macro5='Triangle',Macro6='Circle',Macro7='Cross',Macro8='Square'}
+gController.Layout={Name='dualsense',Defaults=defaults}
+gSettings.Controls={dualsense=P.copy(defaults)}
+local labels=require('combos')
+eq(labels.GetLayerLabel(201),'L2 + R2 x2')
+eq(labels.GetLayerLabel(6),'R2 x2')
+local function chooseButton(_,layer,i,slot,label,save)
+    eq(layer,1);eq(i,5);eq(slot.key,'LT:5')
+    seen.open=true
+end
+gBindingGUI.EditPalette=chooseButton
 ui.GetItemRectMax=function() return 200,32 end
 ui.GetItemRectMin=function() return 0,0 end
 ui.BeginDisabled=function(flag) table.insert(disabled,flag or disabled[#disabled] or false) end
 ui.EndDisabled=function() assert(#disabled>0);table.remove(disabled) end
-function ui.Button(name)
+function ui.Button(name,size)
+    if name:match('^##slot') then tiles[name]=cursor;tileSize=size end
     seen[name]=true
     if hit==name and not disabled[#disabled] then hit=nil; return true end
 end
@@ -170,13 +216,95 @@ ui.TextColored=function(_,label) seen[label]=true end
 ui.TextUnformatted=function(label) seen[label]=true end
 ui.TextWrapped=ui.TextUnformatted
 package.loaded.imgui=ui
-package.loaded.scaling={}
+package.loaded.scaling={window={w=1920,h=1080}}
 gConfigGUI=require('configgui')
 gConfigGUI:Show('Palettes')
 local function click(name)
-    hit=name;gConfigGUI:Render();assert(not hit,'missing '..tostring(name));eq(#disabled,0)
+    marks={circles=0,arrows=0,keys={},path={}}
+    hit=name;gConfigGUI:Render();assert(not hit,'missing '..tostring(name));eq(#disabled,0);eq(styles,0)
 end
-click();click('Switching')
+click()
+assert(seen['Triangle'] and seen['Square'] and seen['Cross'] and seen['Circle'] and seen['D-pad Up'])
+-- Four round face caps and four separate keys per direction. Check the
+-- highlighted key against the center of each miniature D-pad.
+eq(marks.circles,4);eq(#marks.keys,16)
+for i,axis in ipairs({{0,-1},{1,0},{0,1},{-1,0}}) do
+    local minX,minY,maxX,maxY=math.huge,math.huge,-math.huge,-math.huge
+    local active
+    for j=1,4 do
+        local key=marks.keys[(i-1)*4+j]
+        for _,p in ipairs(key.points) do
+            minX,minY=math.min(minX,p[1]),math.min(minY,p[2])
+            maxX,maxY=math.max(maxX,p[1]),math.max(maxY,p[2])
+        end
+        if key.brightness>0.8 then assert(not active);active=key.points end
+    end
+    assert(active)
+    for _,p in ipairs(active) do
+        assert((p[1]-(minX+maxX)/2)*axis[1]+(p[2]-(minY+maxY)/2)*axis[2]>0)
+    end
+end
+local large=children.viewPalettes
+package.loaded.scaling.window={w=800,h=600}
+width=496
+click()
+assert(children.viewPalettes[1]<large[1] and children.viewPalettes[2]<large[2])
+assert(children.navigation[2]==children.viewPalettes[2])
+assert(tiles['##slot6'][1]+tileSize[1]<=width)
+assert(tiles['##slot8'][1]-tiles['##slot2'][1]-tileSize[1]>=20)
+assert(tiles['##slot6'][2]-tiles['##slot5'][2]-tileSize[2]>=8)
+package.loaded.scaling.window={w=1920,h=1080}
+width=632
+assert(tiles['##slot5'][2]<tiles['##slot6'][2] and tiles['##slot7'][2]>tiles['##slot6'][2])
+assert(tiles['##slot8'][1]<tiles['##slot6'][1] and tiles['##slot4'][1]<tiles['##slot2'][1])
+click('##slot5')
+assert(seen.open)
+gSettings.Controls.dualsense.Macro5,gSettings.Controls.dualsense.Macro7='Cross','Triangle'
+click()
+assert(tiles['##slot5'][2]>tiles['##slot7'][2])
+click('List'); seen={}; click()
+eq(gSettings.PaletteView,'List')
+click(string.format('%-20s %-10s %s','Cross','-','Empty')..'###slot5')
+assert(seen.open and not seen['##slot5'])
+click('Visual')
+eq(viewSaves,2)
+-- Render the real shipped mappings. The disc adds four filled circles
+-- to the four face buttons, while the other D-pads use plus shapes.
+for _,kind in ipairs({'stadia','switchpro','xbox'}) do
+    gController.Layout=dofile('resources/controllers/'..kind..'.lua')
+    gController.Layout.Name=kind
+    gSettings.Controller=kind
+    seen={}
+    click('##slot5')
+    assert(seen.open and seen['D-pad Right'])
+    eq(marks.circles,kind=='xbox' and 8 or 4)
+    eq(marks.arrows,4);eq(#marks.keys,0)
+    eq(labels.GetButtonLabel(5),kind=='switchpro' and 'X' or 'Y')
+    eq(labels.GetButtonLabel(7),kind=='switchpro' and 'B' or 'A')
+    eq(not not marks.green,kind=='xbox')
+end
+click('Controller')
+local steam='Use Steam button artwork##Config_Use Steam button artwork'
+click(steam)
+eq(gSettings.SteamButtonArt,true);eq(viewSaves,3)
+width=496
+seen={}
+click('My palettes')
+assert(seen.Right and seen.Left and seen.Up and seen.Down and not seen['D-pad Right'])
+eq(marks.circles,4);eq(marks.arrows,4);assert(not marks.green)
+width=540
+click('Controller');click(steam);click('My palettes')
+eq(marks.circles,8);assert(marks.green)
+eq(labels.GetLayerLabel(201),'LT + RT x2')
+eq(labels.GetButtonLabel(5),'Y');eq(labels.GetButtonLabel(7),'A')
+gSettings.Controls.xbox={ComboLeft='L1',Macro5='R1'}
+eq(labels.GetLayerLabel(5),'LB x2');eq(labels.GetButtonLabel(5),'RB')
+click()
+assert(seen.RB);eq(marks.circles,7)
+click('New palette');click()
+assert(seen['Create##apply'])
+click('Cancel')
+click('Switching')
 assert(seen['+ Add custom rule'] and seen['+ Add from preset'])
 assert(seen['Presets add editable rules to this list.'])
 local initial=B.revision
@@ -218,7 +346,7 @@ local version=B.revision
 click('Test');click('Simulate');click()
 eq(B.revision,version)
 click('About')
-assert(seen['VanaCrossBar  3.0.0'])
+assert(seen['VanaCrossBar  '..addonVersion])
 -- The live header must describe the saved setting, even if the session mode
 -- is internally Auto or the editor has a different, unsaved setting.
 cmd({'/vcb','auto','off'})
@@ -266,4 +394,45 @@ eq(select(2,B:Current()).active,'Base')
 click('Use now')
 eq(select(2,B:Current()).active,'Util')
 click('Rename');click('Cancel')
+local Slot=require('bindingslot')
+local roll={ActionType='Command',Macro={'/echo test'},Label="Hunter's Roll",Image=''}
+local function moveOnClick(target)
+    function gBindingGUI:EditPalette(layer,i,slot,label,save)
+        eq(slot.key,'LT:1')
+        local ok,global=Slot.apply(slot,target,P.copy(slot.binding or roll))
+        assert(ok)
+        save(global)
+    end
+    click('##slot1')
+end
+moveOnClick(3)
+click('Save job')
+eq(B:ActiveSlot('LT:1').source,3)
+moveOnClick(2)
+eq(B:ActiveSlot('LT:1').source,3)
+click('Discard')
+eq(B:ActiveSlot('LT:1').source,3)
+moveOnClick(2)
+click('Save job')
+local moved=B:ActiveSlot('LT:1')
+eq(moved.source,2)
+assert(not moved.layers[3]['LT:1'] and not moved.layers[1]['LT:1'])
+moveOnClick(1)
+click('Discard')
+eq(B:ActiveSlot('LT:1').source,2)
+moveOnClick(1)
+click('Save job + global')
+eq(B:ActiveSlot('LT:1').source,1)
+B:LoadDefaults('Test',100,1)
+eq(B:ActiveSlot('LT:1').source,1)
+B:LoadDefaults('Test',100,15)
+local reloaded=B:ActiveSlot('LT:1')
+eq(reloaded.source,1)
+eq(reloaded.binding.Label,roll.Label)
+assert(not reloaded.layers[2]['LT:1'] and not reloaded.layers[3]['LT:1'])
+-- A stale editor must not write to a newly selected palette.
+B:Select('Util')
+local ok=pcall(function() B:SaveSlot(reloaded,3,roll) end)
+assert(not ok and B:ActiveSlot('LT:1').source==1)
+print('Controller diagrams, remaps, scope moves, discard, save and reload passed.')
 print('Rules, simulation, transitions, commands, drafts, presets, live status and controller order passed.')

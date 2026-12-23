@@ -79,11 +79,15 @@ function ui.Button(label) return label == choice; end
 package.loaded.imgui = ui;
 package.loaded.d3d8 = { get_device = noop };
 gTextureCache = { GetTexture = noop };
-gSingleDisplay = { GetElementByMacro = function() return { Binding = saved }; end, UpdateBindings = noop };
+gSingleDisplay = { UpdateBindings = noop };
 gSettings = {};
 addon = { name = 'test', version = 'test' };
 local output
-package.loaded.configfiles={replace=function(_,data) output=data end}
+local globalOutput
+package.loaded.configfiles={
+    replace=function(_,data) output=data end,
+    replacePair=function(_,globals,_,data) globalOutput,output=globals,data end,
+}
 ashita={fs={exists=function() return false end,create_directory=noop}}
 AshitaCore.GetInstallPath=function() return 'fixture/' end
 resources.GetString=function() return 'SMN' end
@@ -115,6 +119,7 @@ saved = assert(loadstring(output))().Palettes[1].Bindings['RTLT2:1'];
 assert(saved.EquipFirst and saved.Id == 60000 and saved.Macro[1] == '/item "Warp Cudgel" <me>');
 saved.Scope = 3;
 saved.Macro[2] = '/echo custom';
+assert(gBindings:BindPalette('RTLT2:1',saved))
 gui:Show(202, 1);
 frame();
 assert(current == true);
@@ -201,6 +206,7 @@ local function saveList(scope)
     return result;
 end
 saved=nil;
+assert(gBindings:BindPalette('RTLT2:1',nil))
 gui:Show(202,1);
 frame(nil,nil,'Adaptive binding');
 frame(nil,'Bind');
@@ -250,6 +256,7 @@ assert(rows[1].Fallback.Recast and not rows[1].Fallback.Level);
 assert(rows[2].EquipFirst and rows[2].Id==60000);
 assert(rows[3].Id==7 and rows[4].Id==6 and rows[5].Id==5 and rows[6].ActionType=='Command');
 rows[1].Macro[2]='/echo "custom"';
+assert(gBindings:BindGlobal('RTLT2:1',saved))
 gui:Show(202,1);
 frame(nil,'Remove');
 frame(nil,'Cancel');
@@ -259,6 +266,8 @@ frame('##Scope','Job');
 frame(nil,'Add spell family');
 frame(nil,'Katon (3)',nil,'kat');
 saved=saveList(2);
+assert(globalOutput and not assert(loadstring(globalOutput))()['RTLT2:1'])
+assert(gBindings:ActiveSlot('RTLT2:1').source==2)
 assert(saved.Entries[1].Macro[2]=='/echo "custom"' and saved.Entries[1].Fallback.Recast);
 assert(saved.Entries[7].Label=='Katon: San' and saved.Entries[9].Label=='Katon: Ichi');
 gui:Show(202,1);
@@ -267,10 +276,12 @@ frame(nil,'2. Warp Cudgel');
 frame(nil,nil,'Adaptive binding');
 saved=saveList(3);
 assert(saved.ActionType=='Item' and saved.EquipFirst and not saved.Entries);
+assert(not assert(loadstring(output))().Default['RTLT2:1'])
 saved=spell;
 saved.Scope=3;
 saved.Id=6;
 saved.Macro={'/echo custom Fire II'};
+assert(gBindings:BindPalette('RTLT2:1',saved))
 gui:Show(202,1);
 frame(nil,nil,'Adaptive binding');
 frame(nil,'Add spell family');
@@ -279,14 +290,59 @@ saved=saveList(3);
 assert(#saved.Entries==4 and saved.Entries[3].Macro[1]=='/echo custom Fire II');
 print('Adaptive editor, drag ordering, families, all scopes, cancellation and conversion passed.');
 
-local staged
-local last=output
-gui:EditPalette(1,1,saved,'BLM / Test',function(value) staged=value end)
+local Slot=require('bindingslot')
+local job={Default={},Palettes={{Name='Test',Bindings={['LT:1']=saved}}}}
+local page,globals=job.Palettes[1],{}
+local last,changes=output,0
+local function open(layer,key)
+    gui:EditPalette(layer,1,Slot.new(job,page,globals,key),'BLM / Test',function(globalChanged)
+        changes=changes+1
+        assert((globalChanged or false)==(changes==3 or changes==4))
+    end,job.Palettes)
+end
+open(1,'LT:1')
+frame('##Scope','Job')
+frame(nil,'Cancel')
+assert(changes==0 and page.Bindings['LT:1']==saved and not job.Default['LT:1'])
+open(1,'LT:1')
+frame('##Scope','Job')
 frame(nil,'Bind')
-assert(staged and staged.ActionType=='Adaptive' and output==last)
-gui:EditPalette(2,1,nil,'BLM / Test',function(value) staged=value end)
+assert(changes==1 and not page.Bindings['LT:1'] and output==last)
+assert(job.Default['LT:1'].ActionType=='Adaptive' and job.Default['LT:1'].Entries[3].Macro[1]=='/echo custom Fire II')
+open(1,'LT:1')
+frame('##Scope','Palette')
+frame(nil,nil,'Keep original (copy)')
+frame(nil,'Bind')
+assert(changes==2 and job.Default['LT:1'] and page.Bindings['LT:1'])
+globals['LT:1']=spell
+open(1,'LT:1')
+frame('##Scope','Global')
+frame(nil,'Bind')
+assert(gui:GetActive() and globals['LT:1']==spell and changes==2)
+frame(nil,nil,'Replace existing binding')
+frame(nil,'Bind')
+assert(changes==3 and not page.Bindings['LT:1'] and globals['LT:1'].ActionType=='Adaptive')
+assert(job.Default['LT:1']) -- intervening scope stays intact
+job.Default['LT:1']=nil
+open(1,'LT:1')
+gui:HandleButton('BindingNext',true)
+gui:HandleButton('BindingNext',false)
+gui:HandleButton('BindingConfirm',true)
+assert(changes==4 and job.Default['LT:1'] and not globals['LT:1'])
+open(2,'RT:1')
 frame('##Action Type','Command')
 frame('##paletteCommands','/vcb home')
 frame(nil,'Bind')
+local staged=page.Bindings['RT:1']
 assert(staged.ActionType=='Command' and staged.Macro[1]=='/vcb home' and output==last)
-print('Detached slot editor and controller shortcut passed.')
+-- Existing destinations also require confirmation in regular Bind Mode.
+assert(gBindings:BindJob('RTLT2:1',spell))
+gui:Show(202,1)
+frame('##Scope','Job')
+gui:HandleButton('BindingConfirm',true)
+assert(gui:GetActive() and gBindings:ActiveSlot('RTLT2:1').source==3)
+frame(nil,nil,'Replace existing binding')
+frame(nil,'Bind')
+local loaded=assert(loadstring(output))()
+assert(loaded.Default['RTLT2:1'].ActionType=='Adaptive' and not loaded.Palettes[1].Bindings['RTLT2:1'])
+print('Live and draft scope moves, copy, inherited scopes, overwrite guards and cancellation passed.')

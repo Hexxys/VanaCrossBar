@@ -1,4 +1,5 @@
 local Combos = require('combos');
+local icons = require('buttonglyphs');
 local d3d8 = require('d3d8');
 local Element = require('element');
 local ffi = require('ffi');
@@ -111,7 +112,7 @@ end
 local d3dwhite = d3d8.D3DCOLOR_ARGB(255, 255, 255, 255);
 local vec_font_scale = ffi.new('D3DXVECTOR2', { 1.0, 1.0, });
 local vec_position = ffi.new('D3DXVECTOR2', { 0, 0, });
-function SingleDisplay:Render(macroState)
+function SingleDisplay:Render(macroState, _, held)
     if (self.Valid == false) or (macroState == 0) then
         self.LastRenderState = nil;
         return;
@@ -126,7 +127,9 @@ function SingleDisplay:Render(macroState)
         local component = self.Layout.Textures[object.Texture];
         vec_position.x = pos[1] + object.OffsetX;
         vec_position.y = pos[2] + object.OffsetY;
-        sprite:Draw(component.Texture, component.Rect, component.Scale, nil, 0.0, vec_position, d3dwhite);
+        if not icons.hud(object, component, vec_position, held) then
+            sprite:Draw(component.Texture, component.Rect, component.Scale, nil, 0.0, vec_position, d3dwhite);
+        end
     end
 
     local group = self:EnsureGroup(macroState);

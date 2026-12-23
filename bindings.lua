@@ -1,4 +1,5 @@
 local P=require('palettes')
+local Slot=require('bindingslot')
 local context=require('palettecontext')
 local bindings={GlobalBindings=T{},JobBindings=P.empty(),blocked=true}
 local selection=P.new(bindings.JobBindings)
@@ -85,9 +86,9 @@ local function WriteBinding(writer, depth, hotkey, binding)
     writer:write(string.format('%s},\n', pad1));
 end
 
-local function writeGlobals(writer)
+local function writeGlobals(writer,globals)
     writer:write('return T{\n')
-    for hotkey,binding in pairs(bindings.GlobalBindings) do WriteBinding(writer,4,hotkey,binding) end
+    for hotkey,binding in pairs(globals) do WriteBinding(writer,4,hotkey,binding) end
     writer:write('};')
 end
 
@@ -103,14 +104,21 @@ local function writeJob(writer,job)
     writer:write('    },\n};')
 end
 
-local function save(path,job)
+local function serialize(write,data)
+    local chunks={}
+    write({write=function(_,s) chunks[#chunks+1]=s end},data)
+    return table.concat(chunks)
+end
+
+local function save(path,job,globals)
     if bindings.blocked then return false end
     local ok,err=pcall(function()
-        local chunks={}
-        local writer={write=function(_,s) chunks[#chunks+1]=s end}
-        if job then writeJob(writer,job) else writeGlobals(writer) end
-        local data=table.concat(chunks)
-        require('configfiles').replace(assert(path,'No character loaded'),data)
+        local files=require('configfiles')
+        assert(path,'No character loaded')
+        if job and globals then
+            files.replacePair(bindings.GlobalPath,serialize(writeGlobals,globals),path,serialize(writeJob,job))
+        elseif job then files.replace(path,serialize(writeJob,job))
+        else files.replace(path,serialize(writeGlobals,bindings.GlobalBindings)) end
     end)
     if not ok then Error('Could not save bindings: '..tostring(err)); return false end
     exposed.revision=exposed.revision+1
@@ -225,7 +233,7 @@ function exposed:Draft(abbr)
     end
 end
 
-function exposed:Commit(abbr,draft,revision)
+function exposed:Commit(abbr,draft,revision,globals)
     if not bindings.dir or bindings.blocked or revision~=self.revision or not abbr:match('^%u%u%u$') then return false end
     local job=P.copy(draft)
     local renamed={}
@@ -235,7 +243,8 @@ function exposed:Commit(abbr,draft,revision)
     end
     local issue=P.validate(job)
     if issue then Error(issue); return false end
-    if not save(bindings.dir..abbr..'.lua',job) then return false end
+    if not save(bindings.dir..abbr..'.lua',job,globals) then return false end
+    if globals then bindings.GlobalBindings=globals end
     if abbr==bindings.abbr then
         local old=bindings.JobBindings.Switching
         bindings.JobBindings=job
@@ -249,8 +258,34 @@ function exposed:Commit(abbr,draft,revision)
         else selection=P.new(job) end
         self.nextRead=nil
         refresh()
-    end
+    elseif globals then ApplyBindings() end
     return true
+end
+
+function exposed:ActiveSlot(key)
+    local slot=Slot.new(bindings.JobBindings,bindings.ActivePalette,bindings.GlobalBindings,key)
+    slot.revision,slot.page=self.revision,bindings.ActivePalette
+    return slot
+end
+
+-- Regular Bind Mode saves immediately. A move needs one combined edit so a
+-- failed write cannot change either in-memory layer or the active display.
+function exposed:SaveSlot(slot,target,value,keep,replace)
+    if slot.revision~=self.revision or slot.page~=bindings.ActivePalette then
+        Error('Bindings changed. Reopen this button before saving.')
+        return false
+    end
+    if Slot.occupied(slot,target) and not replace then return false end
+    if not value or not slot.source or slot.source==target or keep then
+        local bindAt=({self.BindGlobal,self.BindJob,self.BindPalette})[target]
+        return bindAt(self,slot.key,value)~=false
+    end
+    local job=self:Draft(bindings.abbr)
+    if not job then return false end
+    local globals=(slot.source==1 or target==1) and P.copy(bindings.GlobalBindings) or bindings.GlobalBindings
+    local draft=Slot.new(job,job.Palettes[bindings.ActivePaletteIndex],globals,slot.key)
+    local ok,changed=Slot.apply(draft,target,value,keep,replace)
+    return ok and self:Commit(bindings.abbr,job,slot.revision,changed and globals or nil)
 end
 
 function exposed:Sample(now)
