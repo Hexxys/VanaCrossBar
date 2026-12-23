@@ -24,7 +24,8 @@ end
 
 local function cap(draw,style,x,y,r,pressed)
     if pressed then
-        draw:AddCircleFilled({x,y},r+1,im.GetColorU32(ink),24)
+        -- Keep adjacent held buttons separate even at half HUD scale.
+        draw:AddCircleFilled({x,y},r+math.min(1,r*0.15),im.GetColorU32(ink),24)
         return
     end
     draw:AddCircleFilled({x,y},r,im.GetColorU32(style.cap),24)
@@ -71,9 +72,10 @@ local keyShape={
     {-0.22,-1},{0.22,-1},{0.31,-0.96},{0.35,-0.87},{0.33,-0.50},
     {0.06,-0.19},{0,-0.16},{-0.06,-0.19},{-0.33,-0.50},{-0.35,-0.87},{-0.31,-0.96},
 }
-local inactive={0.43,0.47,0.54,1}
+local previewInactive={0.43,0.47,0.54,1}
+local hudInactive={0.28,0.29,0.31,1}
 local function splitPad(draw,active,x,y,r,held)
-    local bright,dim=im.GetColorU32(ink),im.GetColorU32(inactive)
+    local bright,dim=im.GetColorU32(ink),im.GetColorU32(active and previewInactive or hudInactive)
     for _,dir in ipairs(axes) do
         local dx,dy=dir[1]*r,dir[2]*r
         for _,p in ipairs(keyShape) do
@@ -184,7 +186,7 @@ function icons.hud(object,component,pos,held)
             local name=defaults[slot]
             local cx=x+axes[i][1]*size*0.315
             local cy=y+axes[i][2]*size*0.315
-            faceButton(draw,style,name,cx,cy,size*0.16,held and held[name])
+            faceButton(draw,style,name,cx,cy,size*0.189,held and held[name])
         end
     else
         return false
