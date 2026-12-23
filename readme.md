@@ -8,6 +8,10 @@ A controller crossbar for Ashita v4 with adaptive action priorities, multi-tap t
 
 VanaCrossBar is an independently maintained continuation of [tCrossBar](https://github.com/ThornyFFXI/tCrossBar), created by **ThornyFFXI**. Thorny developed the original controller interface, macro system and rendering engine. **Hexxys** maintains VanaCrossBar and its extensions. The [previous Hexxys fork](https://github.com/Hexxys/tCrossBar) remains available at v2.23.0.
 
+## What's new in 3.2.0
+
+- **Quick unbinding.** Right-click a button in **My palettes** in Visual or List view. Choose **Remove from Palette**, **Remove from Job** or **Remove from Global** to clear the binding shown. The menu shows which scope owns it and what will appear in its place. Save to apply or choose **Discard** to undo pending edits.
+
 ## What's new in 3.1.0
 
 - **Edit by controller button.** In **My palettes**, switch between Visual and List views. Both follow your button mapping. VanaCrossBar remembers your view per character. The **Test** tab uses the same views for read-only previews.
@@ -63,6 +67,8 @@ Visual view uses the active DualSense, Xbox, Switch Pro or Stadia mapping to dra
 On the **Classic** HUD, **Components > Controller feedback** highlights the physical D-pad direction or face button while you hold a macro combination. For example, LT + Up lights only the left D-pad on the double crossbar. This indicates input even on an empty slot. The **Trigger** overlay still shows action activation separately. Disable controller feedback to restore the original static graphics. Compact has no center graphics.
 
 Hover for the full action name, binding scope and saved key. An asterisk marks an adaptive binding in Visual view. Its tooltip lists the priority order. Click any button under **My palettes** to edit it. The **Test** tab is read-only.
+
+Right-click a button or list row to **Edit** or **Remove** a binding. Empty slots offer **Bind**. Removing a palette override can reveal a job or global binding. Removing a shared binding affects every palette or job that inherits it. An adaptive binding is removed as a whole. To change a single entry, choose **Edit**.
 
 **Scope** starts at the level shown by **Set by**. Changing it moves the binding. For example, change Hunter's Roll from **Palette** to **Job** and click **Bind**. After **Save job**, other palettes on that job inherit the roll unless they have their own override. The original palette entry is removed.
 

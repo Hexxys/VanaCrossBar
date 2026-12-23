@@ -434,5 +434,74 @@ assert(not reloaded.layers[2]['LT:1'] and not reloaded.layers[3]['LT:1'])
 B:Select('Util')
 local ok=pcall(function() B:SaveSlot(reloaded,3,roll) end)
 assert(not ok and B:ActiveSlot('LT:1').source==1)
+-- Right-click edits the selected draft, never the live bindings or Test preview.
+local popup,inside,editorKey
+function ui.BeginPopupContextItem(id)
+    if popup and id==popup then
+        assert(not inside)
+        inside=true
+        return true
+    end
+end
+function ui.EndPopup() assert(inside);inside=false end
+function ui.MenuItem(name) assert(inside);return ui.Button(name) end
+function gBindingGUI:EditPalette(layer,i,slot)
+    assert(not inside)
+    editorKey=slot.key
+end
+local function menu(action)
+    popup,seen,editorKey='actions##LT:1/Util',{},nil
+    click(action)
+    assert(not inside)
+    popup=nil
+end
+local jobRoll=P.copy(roll)
+jobRoll.Label='Chaos Roll'
+assert(B:BindJob('LT:1',jobRoll))
+assert(B:BindPalette('LT:1',{ActionType='Adaptive',Entries={roll,jobRoll}}))
+click('Visual')
+menu('Edit...')
+eq(editorKey,'LT:1')
+assert(not require('palettegui').busy())
+menu('Remove from Palette')
+assert(seen['This palette only'] and seen['After removal    Chaos Roll (Job)'])
+assert(seen['Removes the entire adaptive stack'])
+assert(not editorKey and require('palettegui').busy())
+eq(#B:ActiveSlot('LT:1').binding.Entries,2)
+click('Discard')
+-- Editing Util while Base is active must only clear the Util override.
+B:Select('Base')
+menu('Remove from Palette')
+click('Save job')
+eq(select(2,B:Current()).active,'Base')
+B:Select('Util')
+eq(B:ActiveSlot('LT:1').source,2)
+click('List')
+menu('Remove from Job')
+assert(seen['Shared by palettes on this job'] and seen["After removal    Hunter's Roll (Global)"])
+eq(B:ActiveSlot('LT:1').source,2)
+click('Save job')
+eq(B:ActiveSlot('LT:1').source,1)
+menu('Remove from Global')
+assert(seen['Shared across all jobs'] and seen['After removal    Empty'])
+assert(seen['Save job + global'])
+eq(B:ActiveSlot('LT:1').source,1)
+click('Discard')
+menu('Remove from Global')
+click('Save job + global')
+assert(not B:ActiveSlot('LT:1').binding)
+menu('Bind...')
+eq(editorKey,'LT:1')
+assert(not seen['Remove from Palette'] and not seen['Remove from Job'] and not seen['Remove from Global'])
+assert(not require('palettegui').busy())
+click('Test')
+ui.BeginPopupContextItem=function() error('Test must stay read-only') end
+click()
+B:LoadDefaults('Test',100,1)
+assert(not B:ActiveSlot('LT:1').binding)
+B:LoadDefaults('Test',100,15)
+B:Select('Util')
+assert(not B:ActiveSlot('LT:1').binding)
+print('Visual and list context menus, removal, inheritance, discard and persistence passed.')
 print('Controller diagrams, remaps, scope moves, discard, save and reload passed.')
 print('Rules, simulation, transitions, commands, drafts, presets, live status and controller order passed.')

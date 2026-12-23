@@ -57,6 +57,10 @@ local function dirty()
     d.dirty=true
     d.notice=nil
 end
+local function bindingChanged(globalsChanged)
+    if globalsChanged then d.globalsDirty=true end
+    dirty()
+end
 local function load(job)
     local current,s,_,globals=gBindings:Current()
     local draft=gBindings:Draft(job)
@@ -136,17 +140,15 @@ local function preview(job,page,editable)
         end
         if active then im.PopStyleColor() end
     end
-    local hint=editable and 'Click to edit' or 'Preview only'
+    local hint=editable and 'Right-click for actions' or 'Preview only'
     inlineIfFits(im.CalcTextSize(hint)+36)
     im.TextColored(quiet,hint)
-    im.ShowHelp('Hover for details. An asterisk marks adaptive bindings. Set by shows where a binding is saved.')
+    local help='Hover for details. An asterisk marks adaptive bindings. Set by shows where a binding is saved.'
+    im.ShowHelp(editable and 'Click to edit. Right-click to remove a binding. '..help or help)
     im.Spacing()
     buttons.render(job,page,d.globals,d.layer,editable,function(i,slot)
-        gBindingGUI:EditPalette(d.layer,i,slot,d.abbr..' / '..page.Name,function(globalsChanged)
-            if globalsChanged then d.globalsDirty=true end
-            dirty()
-        end,job.Palettes)
-    end)
+        gBindingGUI:EditPalette(d.layer,i,slot,d.abbr..' / '..page.Name,bindingChanged,job.Palettes)
+    end,bindingChanged)
 end
 
 local function pageActions(job,p)

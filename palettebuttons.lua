@@ -37,7 +37,49 @@ local function tile(draw,style,id,x,y,w,h,line,name,scope,label)
     return clicked,hover
 end
 
-function pad.render(job,page,globals,layer,editable,open)
+local function describe(binding)
+    local entry=binding and (binding.Entries and binding.Entries[1] or binding)
+    local label=entry and (entry.Label~='' and entry.Label or entry.ActionType) or 'Empty'
+    local adaptive=binding and binding.ActionType=='Adaptive'
+    return adaptive and 'Adaptive / '..label or label,label,adaptive
+end
+
+local function afterRemoval(slot)
+    for level=slot.source-1,1,-1 do
+        local inherited=slot.layers[level][slot.key]
+        if inherited then return describe(inherited)..' ('..Slot.names[level]..')' end
+    end
+    return 'Empty'
+end
+
+-- Only the visible scope is removed. The same draft and save callback are
+-- shared with the binding editor, including its combined job/global save.
+local function actions(slot,combo,full,changed)
+    im.TextUnformatted(combo)
+    local source=slot.source
+    if not source then
+        im.Separator()
+        return im.MenuItem('Bind...')
+    end
+    im.PushTextWrapPos(320)
+    im.TextUnformatted(full)
+    if slot.binding.ActionType=='Adaptive' then
+        im.TextColored(colors[2],'Removes the entire adaptive stack')
+    end
+    if source==1 then im.TextColored(colors[2],'Shared across all jobs')
+    elseif source==2 then im.TextColored(colors[2],'Shared by palettes on this job')
+    else im.TextColored(muted,'This palette only') end
+    im.TextUnformatted('After removal    '..afterRemoval(slot))
+    im.PopTextWrapPos()
+    im.Separator()
+    if im.MenuItem('Remove from '..Slot.names[source]) then
+        local ok,global=Slot.apply(slot,source,nil)
+        if ok then changed(global) end
+    end
+    return im.MenuItem('Edit...')
+end
+
+function pad.render(job,page,globals,layer,editable,open,changed)
     local visual=gSettings.PaletteView~='List'
     local draw,x,y,w,h,line,positions,style
     if visual then
@@ -55,10 +97,7 @@ function pad.render(job,page,globals,layer,editable,open)
         local key=combos.GetButtonAlias(layer,i)
         local binding,scope=Slot.resolve(job,page,globals,key)
         local name=combos.GetButtonLabel(i)
-        local entry=binding and (binding.Entries and binding.Entries[1] or binding)
-        local label=entry and (entry.Label~='' and entry.Label or entry.ActionType) or 'Empty'
-        local adaptive=binding and binding.ActionType=='Adaptive'
-        local full=adaptive and 'Adaptive / '..label or label
+        local full,label,adaptive=describe(binding)
         local clicked,hover
         if visual then
             local pos=positions[i]
@@ -73,7 +112,11 @@ function pad.render(job,page,globals,layer,editable,open)
             else im.TextUnformatted(row) end
             hover=im.IsItemHovered()
         end
-        if hover then
+        if editable and im.BeginPopupContextItem('actions##'..key..'/'..page.Name) then
+            local slot=Slot.new(job,page,globals,key)
+            clicked=actions(slot,combos.GetLayerLabel(layer)..' + '..name,full,changed)
+            im.EndPopup()
+        elseif hover then
             im.BeginTooltip()
             im.TextUnformatted(combos.GetLayerLabel(layer)..' + '..name..'    ('..key..')')
             im.TextUnformatted(full)
