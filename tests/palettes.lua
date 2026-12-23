@@ -161,10 +161,22 @@ local ui=setmetatable({},{__index=function() return noop end})
 ui.Begin=yes
 local draw=setmetatable({},{__index=function() return noop end})
 local cursor,tiles,viewSaves={}, {}, 0
+local width,tileSize,children,styles=540,nil,{},0
+local marks={}
+function ui.BeginChild(id,size) children[id]=size end
+function ui.PushStyleVar() styles=styles+1 end
+function ui.PopStyleVar(count) styles=styles-(count or 1); assert(styles>=0) end
+function ui.GetColorU32(color) return color end
+function draw:AddCircleFilled() marks.circles=marks.circles+1 end
+function draw:AddTriangleFilled() marks.arrows=marks.arrows+1 end
+function draw:AddLine(_,_,color)
+    if color[2]>0.9 and color[1]<0.6 then marks.green=true end
+end
 function ui.GetWindowDrawList() return draw end
 function ui.GetCursorScreenPos() return 0,0 end
 function ui.SetCursorScreenPos(pos) cursor=pos end
-function ui.GetContentRegionAvail() return 540,350 end
+function ui.GetContentRegionAvail() return width,350 end
+function ui.GetFrameHeightWithSpacing() return 30 end
 function ui.GetTextLineHeight() return 13 end
 function ui.CalcTextSize(t) return #t*7,13 end
 function draw:AddText(_,_,t) seen[t]=true end
@@ -185,8 +197,8 @@ ui.GetItemRectMax=function() return 200,32 end
 ui.GetItemRectMin=function() return 0,0 end
 ui.BeginDisabled=function(flag) table.insert(disabled,flag or disabled[#disabled] or false) end
 ui.EndDisabled=function() assert(#disabled>0);table.remove(disabled) end
-function ui.Button(name)
-    if name:match('^##slot') then tiles[name]=cursor end
+function ui.Button(name,size)
+    if name:match('^##slot') then tiles[name]=cursor;tileSize=size end
     seen[name]=true
     if hit==name and not disabled[#disabled] then hit=nil; return true end
 end
@@ -196,14 +208,26 @@ ui.TextColored=function(_,label) seen[label]=true end
 ui.TextUnformatted=function(label) seen[label]=true end
 ui.TextWrapped=ui.TextUnformatted
 package.loaded.imgui=ui
-package.loaded.scaling={}
+package.loaded.scaling={window={w=1920,h=1080}}
 gConfigGUI=require('configgui')
 gConfigGUI:Show('Palettes')
 local function click(name)
-    hit=name;gConfigGUI:Render();assert(not hit,'missing '..tostring(name));eq(#disabled,0)
+    marks={circles=0,arrows=0}
+    hit=name;gConfigGUI:Render();assert(not hit,'missing '..tostring(name));eq(#disabled,0);eq(styles,0)
 end
 click()
 assert(seen['Triangle'] and seen['Square'] and seen['Cross'] and seen['Circle'] and seen['D-pad Up'])
+local large=children.viewPalettes
+package.loaded.scaling.window={w=800,h=600}
+width=496
+click()
+assert(children.viewPalettes[1]<large[1] and children.viewPalettes[2]<large[2])
+assert(children.navigation[2]==children.viewPalettes[2])
+assert(tiles['##slot6'][1]+tileSize[1]<=width)
+assert(tiles['##slot8'][1]-tiles['##slot2'][1]-tileSize[1]>=20)
+assert(tiles['##slot6'][2]-tiles['##slot5'][2]-tileSize[2]>=8)
+package.loaded.scaling.window={w=1920,h=1080}
+width=632
 assert(tiles['##slot5'][2]<tiles['##slot6'][2] and tiles['##slot7'][2]>tiles['##slot6'][2])
 assert(tiles['##slot8'][1]<tiles['##slot6'][1] and tiles['##slot4'][1]<tiles['##slot2'][1])
 click('##slot5')
@@ -217,11 +241,39 @@ click(string.format('%-20s %-10s %s','Cross','-','Empty')..'###slot5')
 assert(seen.open and not seen['##slot5'])
 click('Visual')
 eq(viewSaves,2)
-gController.Layout={Name='xbox',Defaults={ComboLeft='L2',ComboRight='R2',Macro5='Y',Macro6='B',Macro7='A',Macro8='X'}}
+-- Render the real shipped mappings. The disc adds four filled circles
+-- to the four face buttons, while the other D-pads use plus shapes.
+for _,kind in ipairs({'stadia','switchpro','xbox'}) do
+    gController.Layout=dofile('resources/controllers/'..kind..'.lua')
+    gController.Layout.Name=kind
+    gSettings.Controller=kind
+    seen={}
+    click('##slot5')
+    assert(seen.open and seen['D-pad Right'])
+    eq(marks.circles,kind=='xbox' and 8 or 4)
+    eq(marks.arrows,4)
+    eq(labels.GetButtonLabel(5),kind=='switchpro' and 'X' or 'Y')
+    eq(labels.GetButtonLabel(7),kind=='switchpro' and 'B' or 'A')
+    eq(not not marks.green,kind=='xbox')
+end
+click('Controller')
+local steam='Use Steam button artwork##Config_Use Steam button artwork'
+click(steam)
+eq(gSettings.SteamButtonArt,true);eq(viewSaves,3)
+width=496
+seen={}
+click('My palettes')
+assert(seen.Right and seen.Left and seen.Up and seen.Down and not seen['D-pad Right'])
+eq(marks.circles,4);eq(marks.arrows,4);assert(not marks.green)
+width=540
+click('Controller');click(steam);click('My palettes')
+eq(marks.circles,8);assert(marks.green)
 eq(labels.GetLayerLabel(201),'LT + RT x2')
 eq(labels.GetButtonLabel(5),'Y');eq(labels.GetButtonLabel(7),'A')
 gSettings.Controls.xbox={ComboLeft='L1',Macro5='R1'}
 eq(labels.GetLayerLabel(5),'LB x2');eq(labels.GetButtonLabel(5),'RB')
+click()
+assert(seen.RB);eq(marks.circles,7)
 click('New palette');click()
 assert(seen['Create##apply'])
 click('Cancel')

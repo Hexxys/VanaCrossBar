@@ -69,6 +69,7 @@ local defaultSettings = T{
     --Controller Tab..
     Controller = 'dualsense',
     PaletteView = 'Visual',
+    SteamButtonArt = false,
     BindMenuTimer = 1,
     TapTimer = 0.4,
 };

@@ -4,8 +4,9 @@ local header = {0.42,0.93,0.82,1}
 local state
 local palettes=require('palettegui')
 local sections={'Palettes','Switching','Test','Layouts','Components','Behavior','Controller','Binding','About'}
-local function sidebar()
-    imgui.BeginChild('navigation',{144,514},ImGuiChildFlags_Borders)
+local function sidebar(height)
+    imgui.PushStyleVar(ImGuiStyleVar_ItemSpacing,{10,8})
+    imgui.BeginChild('navigation',{158,height},ImGuiChildFlags_Borders)
     for i,name in ipairs(sections) do
         if i==1 or i==4 or i==7 or i==9 then
             if i~=1 then imgui.Separator() end
@@ -19,7 +20,8 @@ local function sidebar()
     end
     if palettes.busy() then imgui.Separator(); imgui.TextWrapped('Unsaved palette edits') end
     imgui.EndChild()
-    imgui.SameLine()
+    imgui.PopStyleVar()
+    imgui.SameLine(0,14)
 end
 
 local scaling = require('scaling');
@@ -154,14 +156,22 @@ local exposed = {};
 
 function exposed:Render()
     if (state.IsOpen[1]) then
+        -- Give the two diamonds room while keeping the footer on smaller displays.
+        local width=math.max(540,math.min(676,scaling.window.w-222))
+        local height=math.max(368,math.min(700,scaling.window.h-82))
+        imgui.PushStyleVar(ImGuiStyleVar_WindowPadding,{14,12})
         if (imgui.Begin(string.format('%s v%s Configuration', addon.name, addon.version), state.IsOpen, ImGuiWindowFlags_AlwaysAutoResize)) then
             imgui.PushStyleColor(ImGuiCol_FrameBg,{0.14,0.21,0.27,1})
             imgui.PushStyleColor(ImGuiCol_Header,{0.12,0.36,0.36,1})
             imgui.PushStyleColor(ImGuiCol_CheckMark,header)
-            sidebar()
-            imgui.BeginChild('view'..state.Section,{570,514},0)
+            sidebar(height)
+            imgui.BeginChild('view'..state.Section,{width,height},0)
             if state.Section=='Palettes' or state.Section=='Switching' or state.Section=='Test' then
+                imgui.PushStyleVar(ImGuiStyleVar_ItemSpacing,{10,7})
+                imgui.PushStyleVar(ImGuiStyleVar_FramePadding,{8,5})
+                imgui.PushStyleVar(ImGuiStyleVar_FrameRounding,4)
                 palettes.render(state.Section)
+                imgui.PopStyleVar(3)
             elseif state.Section=='About' then
                 imgui.TextColored(header,'VanaCrossBar  '..addon.version)
                 imgui.Text('Thorny + Hexxys')
@@ -405,6 +415,10 @@ function exposed:Render()
                         end
                     end
                     imgui.ShowHelp('Loads the selected device mapping.', true);
+                    if (gSettings.Controller or ''):lower()=='xbox' then
+                        CheckBox('Use Steam button artwork', 'SteamButtonArt')
+                        imgui.ShowHelp('For Steam Input with the Xbox mapping. Changes only the graphics in Visual view.')
+                    end
                     CheckBox('Inventory Passthrough', 'AllowInventoryPassthrough');
                     imgui.ShowHelp('When enabled, L2/R2/ZL/ZR will be passed to the game when inventory is the topmost menu.');
                     imgui.TextColored(header, 'Bind Menu Timer');
@@ -435,6 +449,7 @@ function exposed:Render()
             imgui.PopStyleColor(3)
         end
         imgui.End()
+        imgui.PopStyleVar()
     end
 
     if state.IsOpen[1] then

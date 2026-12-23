@@ -50,6 +50,8 @@ To roll back, unload VanaCrossBar and restore your old startup command. The orig
 
 Select a **Trigger layer**. **Visual** shows the D-pad and face buttons in two groups. **List** shows the same buttons with **Set by** and **Action** columns. VanaCrossBar remembers your choice per character. Both views follow your controller and button mapping. For example, the top face button is Triangle on a stock DualSense, Y on Xbox and X on Switch Pro.
 
+Visual view uses the active DualSense, Xbox, Switch Pro or Stadia mapping to draw the buttons. If Steam Input presents your controller as Xbox, enable **Controller > Use Steam button artwork** for Steam-style buttons. This setting leaves your controls and bindings unchanged.
+
 Hover for the full action name, binding scope and saved key. An asterisk marks an adaptive binding in Visual view. Its tooltip lists the priority order. Click any button under **My palettes** to edit it. The **Test** tab is read-only.
 
 **Scope** starts at the level shown by **Set by**. Changing it moves the binding. For example, change Hunter's Roll from **Palette** to **Job** and click **Bind**. After **Save job**, other palettes on that job inherit the roll unless they have their own override. The original palette entry is removed.

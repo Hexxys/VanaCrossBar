@@ -15,6 +15,11 @@ local function wrapped(s)
 end
 local function line() im.SameLine() end
 local function sep() im.Separator() end
+-- After a widget ImGui has already moved the cursor to the next row.
+local function inlineIfFits(width)
+    local remaining=im.GetCursorScreenPos()+im.GetContentRegionAvail()-im.GetItemRectMax()
+    if remaining>=width+10 then line() end
+end
 local function button(name,disabled)
     im.BeginDisabled(not not disabled)
     local click=im.Button(name)
@@ -69,8 +74,9 @@ end
 
 -- Hold the handle to move a row. Both the line and the final index use the
 -- same remove-then-insert semantics as the adaptive binding editor.
-local function ordered(id,items,selected,label,height)
+local function ordered(id,items,selected,label,rows)
     local target,x,y,w,bottom
+    local height=math.min(#items,rows)*im.GetFrameHeightWithSpacing()+22
     im.BeginChild(id,{0,height},ImGuiChildFlags_Borders)
     for i,item in ipairs(items) do
         im.PushID(id..i)
@@ -107,6 +113,7 @@ local function ordered(id,items,selected,label,height)
 end
 
 local function preview(job,page,editable)
+    im.AlignTextToFramePadding()
     text('Trigger layer'); line()
     im.SetNextItemWidth(140)
     if im.BeginCombo('##layer',combos.GetLayerLabel(d.layer)) then
@@ -129,9 +136,11 @@ local function preview(job,page,editable)
         end
         if active then im.PopStyleColor() end
     end
-    line()
-    im.TextColored(quiet,editable and 'Click to edit' or 'Preview only')
+    local hint=editable and 'Click to edit' or 'Preview only'
+    inlineIfFits(im.CalcTextSize(hint)+36)
+    im.TextColored(quiet,hint)
     im.ShowHelp('Hover for details. An asterisk marks adaptive bindings. Set by shows where a binding is saved.')
+    im.Spacing()
     buttons.render(job,page,d.globals,d.layer,editable,function(i,slot)
         gBindingGUI:EditPalette(d.layer,i,slot,d.abbr..' / '..page.Name,function(globalsChanged)
             if globalsChanged then d.globalsDirty=true end
@@ -142,6 +151,7 @@ end
 
 local function pageActions(job,p)
     if d.remove==p then
+        im.AlignTextToFramePadding()
         text('Delete this palette and its bindings?'); line()
         if button('Confirm delete',P.inUse(job,p)) then
             table.remove(job.Palettes,d.index)
@@ -151,6 +161,7 @@ local function pageActions(job,p)
         end
         line(); if button('Cancel') then d.remove=nil end
     elseif d.operation then
+        im.AlignTextToFramePadding()
         text('Name'); line()
         im.SetNextItemWidth(184)
         if d.focusName then im.SetKeyboardFocusHere(0); d.focusName=nil end
@@ -194,7 +205,7 @@ local function pages(job)
         for _ in pairs(p.Bindings) do count=count+1 end
         return p.Name..'    '..count..(count==1 and ' binding' or ' bindings')..
             (p.Name==job.Switching.Home and '    Starting palette' or '')
-    end,math.min(136,18+26*#list))
+    end,4)
     local p=list[d.index]
     if old~=p then d.remove,d.operation=nil,nil end
     line()
@@ -202,9 +213,17 @@ local function pages(job)
     im.ShowHelp('This palette opens when you switch to this job. Automatic switching also uses it when no rule matches.')
     if pageActions(job,p) then return end
     sep()
+    im.AlignTextToFramePadding()
     title('Editing palette'); line(); text(p.Name)
     if d.abbr==abbr and not d.dirty then
-        if #p.Name<=19 then line() end
+        local reserve=im.CalcTextSize('Use now')+16
+        if liveJob.Switching.On then
+            reserve=reserve+im.CalcTextSize('Pin palette')+26+2*36
+            if s.mode~='Auto' then reserve=reserve+im.CalcTextSize('Resume rules')+26 end
+        elseif s.active~=s.home then
+            reserve=reserve+im.CalcTextSize('Return to start')+26
+        end
+        inlineIfFits(reserve)
         if button('Use now',s.active==p.Name) then gBindings:Select(p.Name) end
         if liveJob.Switching.On then
             im.ShowHelp('Switch now. Rules take over again when they choose a different palette.')
@@ -449,11 +468,13 @@ local function rules(job,ctx)
     end
     line()
     if button('+ Add from preset') then beginPreset(job,ctx) end
-    line(); im.TextColored(quiet,'Presets add editable rules to this list.')
+    local hint='Presets add editable rules to this list.'
+    inlineIfFits(im.CalcTextSize(hint))
+    im.TextColored(quiet,hint)
     if #list==0 then
         im.TextWrapped('No rules yet. The starting palette applies until you choose another one.')
     else
-        d.rule=ordered('rules',list,d.rule,summary,119)
+        d.rule=ordered('rules',list,d.rule,summary,4)
         line()
         if button('Remove rule') then
             table.remove(list,d.rule)
@@ -561,6 +582,7 @@ function M.render(tab)
         im.ShowHelp('Automatic changes wait for you to leave My palettes or Switching and finish any controller input or macros.')
     end
     sep()
+    im.AlignTextToFramePadding()
     text('Job to edit'); line()
     im.BeginDisabled(d.dirty==true)
     local chosen=combo('job',d.abbr,P.jobs,86)
@@ -573,7 +595,7 @@ function M.render(tab)
     end
     local live=gBindings:Sample(os.clock()) or {}
     -- Reserve the last row for Save and Discard, even when the header wraps.
-    im.BeginChild('content'..tab,{0,-36},ImGuiChildFlags_Borders)
+    im.BeginChild('content'..tab,{0,-(im.GetFrameHeightWithSpacing()+7)},ImGuiChildFlags_Borders)
     if tab=='Palettes' then pages(d.job)
     elseif tab=='Switching' then rules(d.job,live)
     else test(d.job,live) end

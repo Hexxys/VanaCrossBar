@@ -8,31 +8,8 @@ local colors={
 }
 local ink={0.95,0.97,1,1}
 local muted={0.63,0.71,0.79,1}
-local face={
-    Triangle={0.38,0.92,0.76,1}, Circle={1,0.50,0.52,1},
-    Cross={0.50,0.75,1,1}, Square={1,0.62,0.86,1},
-}
-local directions={['D-pad Up']={0,-1},['D-pad Right']={1,0},['D-pad Down']={0,1},['D-pad Left']={-1,0}}
-local function glyph(draw,name,x,y,r)
-    local c=im.GetColorU32(face[name] or ink)
-    local dir=directions[name]
-    if dir then
-        local dx,dy=dir[1]*r,dir[2]*r
-        local head={x+dx,y+dy}
-        draw:AddLine({x-dx,y-dy},head,c,2)
-        draw:AddLine({x-dy,y+dx},head,c,2)
-        draw:AddLine({x+dy,y-dx},head,c,2)
-    elseif name=='Triangle' then
-        draw:AddTriangle({x,y-r},{x+r,y+r},{x-r,y+r},c,1.6)
-    elseif name=='Circle' then
-        draw:AddCircle({x,y},r,c,16,1.6)
-    elseif name=='Cross' then
-        draw:AddLine({x-r,y-r},{x+r,y+r},c,1.8)
-        draw:AddLine({x+r,y-r},{x-r,y+r},c,1.8)
-    elseif name=='Square' then
-        draw:AddRect({x-r,y-r},{x+r,y+r},c,1,0,1.6)
-    end
-end
+local icons=require('buttonglyphs')
+local gap,between=10,24
 
 local function centered(draw,label,x,y,w,color)
     draw:PushClipRect({x,y},{x+w,y+im.GetTextLineHeight()+2},true)
@@ -40,7 +17,7 @@ local function centered(draw,label,x,y,w,color)
     draw:PopClipRect()
 end
 
-local function tile(draw,id,x,y,w,h,line,name,scope,label)
+local function tile(draw,style,id,x,y,w,h,line,name,scope,label)
     local col=colors[scope] or muted
     im.SetCursorScreenPos({x,y})
     im.PushStyleColor(ImGuiCol_Button,scope and {0.10,0.16,0.21,1} or {0.15,0.18,0.22,1})
@@ -50,27 +27,26 @@ local function tile(draw,id,x,y,w,h,line,name,scope,label)
     im.PopStyleColor(3)
     local hover=im.IsItemHovered()
     draw:AddRect({x,y},{x+w,y+h},im.GetColorU32(hover and ink or col),4,0,1)
-    local mark=face[name] or directions[name]
-    local gap=mark and line+4 or 0
-    if mark then
-        local start=x+(w-im.CalcTextSize(name)-gap)*0.5
-        glyph(draw,name,start+line/2,y+4+line/2,math.floor(line*0.38))
-    end
-    centered(draw,name,x+4+gap,y+4,w-8-gap,ink)
-    centered(draw,label,x+4,y+line+6,w-8,scope and ink or muted)
-    if scope then centered(draw,Slot.names[scope],x+4,y+2*line+7,w-8,col) end
+    local cy=y+math.floor(line*0.5)+12
+    draw:PushClipRect({x+4,y},{x+w-4,y+h},true)
+    local caption,inset=icons.header(draw,style,name,math.floor(x+w*0.5),cy,line,w-16)
+    if caption then centered(draw,caption,x+8+inset,y+12,w-16-inset,ink) end
+    centered(draw,label,x+8,y+line+(scope and 20 or 24),w-16,scope and ink or muted)
+    if scope then centered(draw,Slot.names[scope],x+8,y+2*line+23,w-16,col) end
+    draw:PopClipRect()
     return clicked,hover
 end
 
 function pad.render(job,page,globals,layer,editable,open)
     local visual=gSettings.PaletteView~='List'
-    local draw,x,y,w,h,line,positions
+    local draw,x,y,w,h,line,positions,style
     if visual then
         draw=im.GetWindowDrawList()
         x,y=im.GetCursorScreenPos()
-        w=math.floor((im.GetContentRegionAvail()-28)/4)
+        w=math.floor((im.GetContentRegionAvail()-2*gap-between)/4)
         line=im.GetTextLineHeight()
-        h=3*line+11
+        h=3*line+30
+        style=icons.style()
         positions=combos.ButtonPositions()
     else
         im.TextColored(muted,string.format('%-20s %-10s %s','Button','Set by','Action'))
@@ -87,10 +63,10 @@ function pad.render(job,page,globals,layer,editable,open)
         if visual then
             local pos=positions[i]
             local side=(pos-1)%4
-            local middle=x+(pos>4 and 3*w+21 or w+3)
-            local left=middle-w/2+(side==1 and w/2+3 or side==3 and -w/2-3 or 0)
-            local top=y+(side==0 and 0 or side==2 and 2 or 1)*(h+5)
-            clicked,hover=tile(draw,i,math.floor(left),top,w,h,line,name,scope,adaptive and label..' *' or label)
+            local group=x+(pos>4 and 2*w+gap+between or 0)
+            local left=group+(side==1 and w+gap or side==3 and 0 or (w+gap)/2)
+            local top=y+(side==0 and 0 or side==2 and 2 or 1)*(h+gap)
+            clicked,hover=tile(draw,style,i,math.floor(left),top,w,h,line,name,scope,adaptive and label..' *' or label)
         else
             local row=string.format('%-20s %-10s %s',name,Slot.names[scope] or '-',full)
             if editable then clicked=im.Selectable(row..'###slot'..i,false)
@@ -113,7 +89,7 @@ function pad.render(job,page,globals,layer,editable,open)
     end
     if visual then
         im.SetCursorScreenPos({x,y})
-        im.Dummy({4*w+28,3*h+10})
+        im.Dummy({4*w+2*gap+between,3*h+2*gap})
     end
 end
 return pad
