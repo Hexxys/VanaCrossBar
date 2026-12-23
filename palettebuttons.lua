@@ -55,10 +55,10 @@ end
 
 -- Capture by value and clone again on each paste. Scope is display
 -- metadata populated by the live bar, never part of the copied action.
-local function copy(slot,origin,full)
+local function copy(slot,origin,full,cut)
     local value=P.copy(slot.binding)
     value.Scope=nil
-    gBindings.copiedBinding={value=value,origin=origin,label=full,when=os.clock()}
+    gBindings.copiedBinding={value=value,origin=origin,label=full,cut=cut,when=os.clock()}
 end
 
 local function paste(slot,changed)
@@ -84,7 +84,7 @@ local function paste(slot,changed)
         apply=im.MenuItem('Paste')
     end
     im.PushTextWrapPos(320)
-    im.TextUnformatted('Copied    '..clip.label)
+    im.TextUnformatted((clip.cut and 'Cut    ' or 'Copied    ')..clip.label)
     im.TextUnformatted(clip.origin)
     if slot.source and slot.source~=3 then
         im.TextColored(muted,'Overrides '..Slot.names[slot.source]..' on this palette only')
@@ -109,12 +109,16 @@ local function actions(slot,combo,full,changed,origin)
     end
     im.Separator()
     local edit=im.MenuItem(source and 'Edit...' or 'Bind...')
-    if source and im.MenuItem('Copy') then copy(slot,origin..' / '..combo,full) end
+    local cut=source and im.MenuItem('Cut from '..Slot.names[source])
+    local copyOnly=source and im.MenuItem('Copy')
+    if cut or copyOnly then copy(slot,origin..' / '..combo,full,cut) end
     paste(slot,changed)
     if not source then return edit end
 
     im.Separator()
-    if im.MenuItem('Remove from '..Slot.names[source]) then
+    -- Cut uses the same draft removal and scope tracking as Remove.
+    local remove=im.MenuItem('Remove from '..Slot.names[source])
+    if cut or remove then
         local ok,global=Slot.apply(slot,source,nil)
         if ok then changed(global) end
     end

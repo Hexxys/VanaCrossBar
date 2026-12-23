@@ -10,7 +10,7 @@ VanaCrossBar is an independently maintained continuation of [tCrossBar](https://
 
 ## What's new in 3.2.0
 
-- **Copy and paste bindings.** Copy a full binding, including adaptive entries and their priority order, then paste it across buttons, trigger layers, palettes or jobs.
+- **Cut, copy and paste bindings.** Move or copy a full binding, including adaptive entries and their priority order, then paste it across buttons, trigger layers, palettes or jobs.
 - **Quick unbinding.** Right-click a button in **My palettes** in Visual or List view. Choose **Remove from Palette**, **Remove from Job** or **Remove from Global** to clear the binding shown. The menu shows which scope owns it and what will appear in its place. Save to apply or choose **Discard** to undo pending edits.
 
 ## What's new in 3.1.0
@@ -70,6 +70,8 @@ On the **Classic** HUD, **Components > Controller feedback** highlights the phys
 Hover for the full action name, binding scope and saved key. An asterisk marks an adaptive binding in Visual view. Its tooltip lists the priority order. Click any button under **My palettes** to edit it. The **Test** tab is read-only.
 
 Right-click a binding and choose **Copy**. Select a destination palette, trigger layer or **Job to edit**, then right-click a button and choose **Paste**. The menu shows the copied action and where it came from. Paste always writes to the destination palette. It preserves inherited Job and Global bindings. If a palette binding already exists, choose **Replace binding** to confirm.
+
+To move a binding, choose **Cut from Palette**, **Cut from Job** or **Cut from Global**. Cut puts the full binding on the clipboard and removes it from the indicated scope in your draft. Cutting a shared binding affects every palette or job that inherits it. Within a job, paste and save both changes together, or choose **Discard** to undo the move. Across jobs, save the cut first, switch **Job to edit**, then paste and save the destination before changing characters or unloading the addon.
 
 Each paste is an independent copy. You can paste repeatedly, including after saving or discarding a draft. Save or discard pending edits before switching jobs in the editor. The clipboard stays inside VanaCrossBar and clears when you change characters or unload the addon.
 

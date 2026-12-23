@@ -141,12 +141,13 @@ local function preview(page,editable)
         if active then im.PopStyleColor() end
     end
     local clip=editable and gBindings.copiedBinding
-    local copied=clip and os.clock()-clip.when<2
-    local hint=copied and 'Binding copied' or editable and 'Right-click for actions' or 'Preview only'
+    local recent=clip and os.clock()-clip.when<2
+    local hint=recent and (clip.cut and 'Binding cut' or 'Binding copied')
+        or editable and 'Right-click for actions' or 'Preview only'
     inlineIfFits(im.CalcTextSize(hint)+36)
-    im.TextColored(copied and mint or quiet,hint)
+    im.TextColored(recent and mint or quiet,hint)
     local help='Hover for details. An asterisk marks adaptive bindings. Set by shows where a binding is saved.'
-    im.ShowHelp(editable and 'Click to edit. Right-click to copy, paste or remove a binding. '..help or help)
+    im.ShowHelp(editable and 'Click to edit. Right-click to cut, copy, paste or remove a binding. Save a cut before switching jobs. '..help or help)
     im.Spacing()
     buttons.render(d,page,editable,function(i,slot)
         gBindingGUI:EditPalette(d.layer,i,slot,d.abbr..' / '..page.Name,bindingChanged,d.job.Palettes)
