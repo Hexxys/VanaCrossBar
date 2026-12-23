@@ -9,6 +9,7 @@ local xboxLetters={
     X={0.18,0.76,1,1}, Y={1,0.86,0.14,1},
 }
 local styles={
+    dualsense={cap={0.18,0.19,0.23,1},rim=silver},
     xbox={cap=black,rim=silver,weight=2.25,disc=true,gloss=true},
     switchpro={cap={0.23,0.25,0.28,1},rim=silver,letter=ink,weight=1.5,round=1},
     stadia={cap=black,rim=ink,letter=ink,weight=1.7,pill=true},
@@ -21,14 +22,15 @@ function icons.style()
     return styles[name]
 end
 
--- Draw the letters with the same strokes as the PlayStation symbols so
--- their weight and proportions are independent of the player's font.
-local function cap(draw,style,name,x,y,r)
+local function cap(draw,style,x,y,r)
     draw:AddCircleFilled({x,y},r,im.GetColorU32(style.cap),24)
     draw:AddCircle({x,y},r,im.GetColorU32(style.rim),24,1.25)
     if style.gloss then
         draw:AddLine({x-r*0.58,y-r*0.63},{x-r*0.26,y-r*0.78},im.GetColorU32(silver),1.4)
     end
+end
+
+local function letter(draw,style,name,x,y,r)
     local c=im.GetColorU32(style.letter or xboxLetters[name])
     local t=style.weight
     local w,h=r*0.39,r*0.49
@@ -56,7 +58,28 @@ local function cap(draw,style,name,x,y,r)
     end
 end
 
+local directions={['D-pad Up']={0,-1},['D-pad Right']={1,0},['D-pad Down']={0,1},['D-pad Left']={-1,0}}
+
+-- One PlayStation key, clockwise from its wide outer edge to the
+-- inward-facing tip. Rotate the same silhouette around the open center.
+local keyShape={
+    {-0.22,-1},{0.22,-1},{0.31,-0.96},{0.35,-0.87},{0.33,-0.50},
+    {0.06,-0.19},{0,-0.16},{-0.06,-0.19},{-0.33,-0.50},{-0.35,-0.87},{-0.31,-0.96},
+}
+local inactive={0.43,0.47,0.54,1}
+local function splitPad(draw,active,x,y,r)
+    local bright,dim=im.GetColorU32(ink),im.GetColorU32(inactive)
+    for _,dir in pairs(directions) do
+        local dx,dy=dir[1]*r,dir[2]*r
+        for _,p in ipairs(keyShape) do
+            draw:PathLineTo({x-dy*p[1]-dx*p[2],y+dx*p[1]-dy*p[2]})
+        end
+        draw:PathFillConvex(dir==active and bright or dim)
+    end
+end
+
 local function dpad(draw,style,dir,x,y,r)
+    if style==styles.dualsense then return splitPad(draw,dir,x,y,r) end
     local a=r*0.36
     local edge=im.GetColorU32(style.rim)
     local fill=im.GetColorU32(style.cap)
@@ -84,7 +107,6 @@ local face={
     Triangle={0.38,0.92,0.76,1}, Circle={1,0.50,0.52,1},
     Cross={0.50,0.75,1,1}, Square={1,0.62,0.86,1},
 }
-local directions={['D-pad Up']={0,-1},['D-pad Right']={1,0},['D-pad Down']={0,1},['D-pad Left']={-1,0}}
 local function symbol(draw,name,x,y,r)
     local c=im.GetColorU32(face[name] or ink)
     local dir=directions[name]
@@ -95,9 +117,9 @@ local function symbol(draw,name,x,y,r)
         draw:AddLine({x-dy,y+dx},head,c,2)
         draw:AddLine({x+dy,y-dx},head,c,2)
     elseif name=='Triangle' then
-        draw:AddTriangle({x,y-r},{x+r,y+r},{x-r,y+r},c,1.6)
+        draw:AddTriangle({x,y-r*1.16},{x+r,y+r*0.62},{x-r,y+r*0.62},c,1.6)
     elseif name=='Circle' then
-        draw:AddCircle({x,y},r,c,16,1.6)
+        draw:AddCircle({x,y},r,c,24,1.6)
     elseif name=='Cross' then
         draw:AddLine({x-r,y-r},{x+r,y+r},c,1.8)
         draw:AddLine({x+r,y-r},{x-r,y+r},c,1.8)
@@ -110,20 +132,29 @@ end
 -- already name the button. All four directions use the same caption format.
 function icons.header(draw,style,name,x,y,line,width)
     local r=math.floor(line*0.5)+6
-    if style and xboxLetters[name] then
-        cap(draw,style,name,x,y,r)
+    if style and style~=styles.dualsense and xboxLetters[name] then
+        cap(draw,style,x,y,r)
+        letter(draw,style,name,x,y,r)
         return nil
     end
     if not directions[name] and not face[name] then return name,0 end
     local pad=style and directions[name]
-    local gap=pad and 2*r+7 or line+6
+    local fullSize=pad or style==styles.dualsense
+    local gap=fullSize and 2*r+7 or line+6
     local caption=name
     if directions[name] and im.CalcTextSize('D-pad Right')+gap>width then
         caption=name:sub(7)
     end
-    local cx=math.floor(x-(im.CalcTextSize(caption)+gap)*0.5+(pad and r or line/2))
-    if pad then dpad(draw,style,pad,cx,y,r)
-    else symbol(draw,name,cx,y,math.floor(line*0.38)) end
+    local cx=math.floor(x-(im.CalcTextSize(caption)+gap)*0.5+(fullSize and r or line/2))
+    if pad then
+        dpad(draw,style,pad,cx,y,r)
+    elseif style==styles.dualsense then
+        cap(draw,style,cx,y,r)
+        local size=(name=='Square' or name=='Cross') and 0.48 or 0.61
+        symbol(draw,name,cx,y,r*size)
+    else
+        symbol(draw,name,cx,y,math.floor(line*0.38))
+    end
     return caption,gap
 end
 return icons

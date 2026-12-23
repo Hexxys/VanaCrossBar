@@ -168,6 +168,11 @@ function ui.PushStyleVar() styles=styles+1 end
 function ui.PopStyleVar(count) styles=styles-(count or 1); assert(styles>=0) end
 function ui.GetColorU32(color) return color end
 function draw:AddCircleFilled() marks.circles=marks.circles+1 end
+function draw:PathLineTo(p) table.insert(marks.path,p) end
+function draw:PathFillConvex(color)
+    table.insert(marks.keys,{points=marks.path,brightness=color[1]})
+    marks.path={}
+end
 function draw:AddTriangleFilled() marks.arrows=marks.arrows+1 end
 function draw:AddLine(_,_,color)
     if color[2]>0.9 and color[1]<0.6 then marks.green=true end
@@ -212,11 +217,30 @@ package.loaded.scaling={window={w=1920,h=1080}}
 gConfigGUI=require('configgui')
 gConfigGUI:Show('Palettes')
 local function click(name)
-    marks={circles=0,arrows=0}
+    marks={circles=0,arrows=0,keys={},path={}}
     hit=name;gConfigGUI:Render();assert(not hit,'missing '..tostring(name));eq(#disabled,0);eq(styles,0)
 end
 click()
 assert(seen['Triangle'] and seen['Square'] and seen['Cross'] and seen['Circle'] and seen['D-pad Up'])
+-- Four round face caps and four separate keys per direction. Check the
+-- highlighted key against the center of each miniature D-pad.
+eq(marks.circles,4);eq(#marks.keys,16)
+for i,axis in ipairs({{0,-1},{1,0},{0,1},{-1,0}}) do
+    local minX,minY,maxX,maxY=math.huge,math.huge,-math.huge,-math.huge
+    local active
+    for j=1,4 do
+        local key=marks.keys[(i-1)*4+j]
+        for _,p in ipairs(key.points) do
+            minX,minY=math.min(minX,p[1]),math.min(minY,p[2])
+            maxX,maxY=math.max(maxX,p[1]),math.max(maxY,p[2])
+        end
+        if key.brightness>0.8 then assert(not active);active=key.points end
+    end
+    assert(active)
+    for _,p in ipairs(active) do
+        assert((p[1]-(minX+maxX)/2)*axis[1]+(p[2]-(minY+maxY)/2)*axis[2]>0)
+    end
+end
 local large=children.viewPalettes
 package.loaded.scaling.window={w=800,h=600}
 width=496
@@ -251,7 +275,7 @@ for _,kind in ipairs({'stadia','switchpro','xbox'}) do
     click('##slot5')
     assert(seen.open and seen['D-pad Right'])
     eq(marks.circles,kind=='xbox' and 8 or 4)
-    eq(marks.arrows,4)
+    eq(marks.arrows,4);eq(#marks.keys,0)
     eq(labels.GetButtonLabel(5),kind=='switchpro' and 'X' or 'Y')
     eq(labels.GetButtonLabel(7),kind=='switchpro' and 'B' or 'A')
     eq(not not marks.green,kind=='xbox')
