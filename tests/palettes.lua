@@ -183,7 +183,8 @@ end
 function ui.GetWindowDrawList() return draw end
 function ui.GetCursorScreenPos() return 0,0 end
 function ui.SetCursorScreenPos(pos) cursor=pos end
-function ui.GetContentRegionAvail() return width,350 end
+local remaining=350
+function ui.GetContentRegionAvail() return width,remaining end
 function ui.GetFrameHeightWithSpacing() return 30 end
 function ui.GetTextLineHeight() return 13 end
 function ui.CalcTextSize(t) return #t*7,13 end
@@ -244,6 +245,23 @@ for i,axis in ipairs({{0,-1},{1,0},{0,1},{-1,0}}) do
         assert((p[1]-(minX+maxX)/2)*axis[1]+(p[2]-(minY+maxY)/2)*axis[2]>0)
     end
 end
+-- Both diamonds have the same margins, within one pixel for odd space.
+local function checkPadMargins()
+    for _,first in ipairs({1,5}) do
+        local top=tiles['##slot'..first][2]
+        local bottom=remaining-tiles['##slot'..(first+2)][2]-tileSize[2]
+        assert(top>0 and bottom>=top and bottom-top<=1)
+    end
+end
+checkPadMargins()
+remaining=301
+click()
+checkPadMargins()
+remaining=120
+click()
+eq(tiles['##slot1'][2],0)
+eq(tiles['##slot5'][2],0)
+remaining=350
 local large=children.viewPalettes
 package.loaded.scaling.window={w=800,h=600}
 width=496

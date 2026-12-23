@@ -137,13 +137,18 @@ end
 function pad.render(draft,page,editable,open,changed)
     local job,globals,layer=draft.job,draft.globals,draft.layer
     local visual=gSettings.PaletteView~='List'
-    local draw,x,y,w,h,line,positions,style
+    local draw,x,y,w,h,line,positions,style,padHeight
     if visual then
         draw=im.GetWindowDrawList()
         x,y=im.GetCursorScreenPos()
-        w=math.floor((im.GetContentRegionAvail()-2*gap-between)/4)
+        local width,remaining=im.GetContentRegionAvail()
+        w=math.floor((width-2*gap-between)/4)
         line=im.GetTextLineHeight()
         h=3*line+30
+        -- Center both diamonds together, keeping the first row below the controls
+        -- when a short window or a long palette list requires scrolling.
+        padHeight=3*h+2*gap
+        y=y+math.max(0,math.floor((remaining-padHeight)/2))
         style=icons.style()
         positions=combos.ButtonPositions()
     else
@@ -189,7 +194,7 @@ function pad.render(draft,page,editable,open,changed)
     end
     if visual then
         im.SetCursorScreenPos({x,y})
-        im.Dummy({4*w+2*gap+between,3*h+2*gap})
+        im.Dummy({4*w+2*gap+between,padHeight})
     end
 end
 return pad
