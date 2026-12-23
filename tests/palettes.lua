@@ -103,7 +103,10 @@ pet=5;eq(live.read(15,500),nil)
 ashita={fs={exists=function(p) return files[p]~=nil end,create_directory=yes,get_directory=function() return {'classic.lua'} end},
     events={register=function(e,_,fn) events[e]=fn end}}
 addon={name='VanaCrossBar',version='3.0.0'}
-package.loaded.configfiles={replace=function(p,v) files[p]=v end}
+package.loaded.configfiles={
+    replace=function(p,v) files[p]=v end,
+    replacePair=function(g,gv,j,jv) files[g],files[j]=gv,jv end,
+}
 function LoadFile_s(path) return assert(loadstring(files[path]))() end
 function Error(msg) error(msg) end
 local lastMessage
@@ -156,11 +159,34 @@ cmd({'/vcb','why'})
 local hit,seen,disabled=nil,{},{}
 local ui=setmetatable({},{__index=function() return noop end})
 ui.Begin=yes
+local draw=setmetatable({},{__index=function() return noop end})
+local cursor,tiles,viewSaves={}, {}, 0
+function ui.GetWindowDrawList() return draw end
+function ui.GetCursorScreenPos() return 0,0 end
+function ui.SetCursorScreenPos(pos) cursor=pos end
+function ui.GetContentRegionAvail() return 540,350 end
+function ui.GetTextLineHeight() return 13 end
+function ui.CalcTextSize(t) return #t*7,13 end
+function draw:AddText(_,_,t) seen[t]=true end
+settings={save=function() viewSaves=viewSaves+1 end}
+local defaults={ComboLeft='L2',ComboRight='R2',Macro1='Dpad_Up',Macro2='Dpad_Right',
+    Macro3='Dpad_Down',Macro4='Dpad_Left',Macro5='Triangle',Macro6='Circle',Macro7='Cross',Macro8='Square'}
+gController.Layout={Name='dualsense',Defaults=defaults}
+gSettings.Controls={dualsense=P.copy(defaults)}
+local labels=require('combos')
+eq(labels.GetLayerLabel(201),'L2 + R2 x2')
+eq(labels.GetLayerLabel(6),'R2 x2')
+local function chooseButton(_,layer,i,slot,label,save)
+    eq(layer,1);eq(i,5);eq(slot.key,'LT:5')
+    seen.open=true
+end
+gBindingGUI.EditPalette=chooseButton
 ui.GetItemRectMax=function() return 200,32 end
 ui.GetItemRectMin=function() return 0,0 end
 ui.BeginDisabled=function(flag) table.insert(disabled,flag or disabled[#disabled] or false) end
 ui.EndDisabled=function() assert(#disabled>0);table.remove(disabled) end
 function ui.Button(name)
+    if name:match('^##slot') then tiles[name]=cursor end
     seen[name]=true
     if hit==name and not disabled[#disabled] then hit=nil; return true end
 end
@@ -176,7 +202,30 @@ gConfigGUI:Show('Palettes')
 local function click(name)
     hit=name;gConfigGUI:Render();assert(not hit,'missing '..tostring(name));eq(#disabled,0)
 end
-click();click('Switching')
+click()
+assert(seen['Triangle'] and seen['Square'] and seen['Cross'] and seen['Circle'] and seen['D-pad Up'])
+assert(tiles['##slot5'][2]<tiles['##slot6'][2] and tiles['##slot7'][2]>tiles['##slot6'][2])
+assert(tiles['##slot8'][1]<tiles['##slot6'][1] and tiles['##slot4'][1]<tiles['##slot2'][1])
+click('##slot5')
+assert(seen.open)
+gSettings.Controls.dualsense.Macro5,gSettings.Controls.dualsense.Macro7='Cross','Triangle'
+click()
+assert(tiles['##slot5'][2]>tiles['##slot7'][2])
+click('List'); seen={}; click()
+eq(gSettings.PaletteView,'List')
+click(string.format('%-20s %-10s %s','Cross','-','Empty')..'###slot5')
+assert(seen.open and not seen['##slot5'])
+click('Visual')
+eq(viewSaves,2)
+gController.Layout={Name='xbox',Defaults={ComboLeft='L2',ComboRight='R2',Macro5='Y',Macro6='B',Macro7='A',Macro8='X'}}
+eq(labels.GetLayerLabel(201),'LT + RT x2')
+eq(labels.GetButtonLabel(5),'Y');eq(labels.GetButtonLabel(7),'A')
+gSettings.Controls.xbox={ComboLeft='L1',Macro5='R1'}
+eq(labels.GetLayerLabel(5),'LB x2');eq(labels.GetButtonLabel(5),'RB')
+click('New palette');click()
+assert(seen['Create##apply'])
+click('Cancel')
+click('Switching')
 assert(seen['+ Add custom rule'] and seen['+ Add from preset'])
 assert(seen['Presets add editable rules to this list.'])
 local initial=B.revision
@@ -266,4 +315,45 @@ eq(select(2,B:Current()).active,'Base')
 click('Use now')
 eq(select(2,B:Current()).active,'Util')
 click('Rename');click('Cancel')
+local Slot=require('bindingslot')
+local roll={ActionType='Command',Macro={'/echo test'},Label="Hunter's Roll",Image=''}
+local function moveOnClick(target)
+    function gBindingGUI:EditPalette(layer,i,slot,label,save)
+        eq(slot.key,'LT:1')
+        local ok,global=Slot.apply(slot,target,P.copy(slot.binding or roll))
+        assert(ok)
+        save(global)
+    end
+    click('##slot1')
+end
+moveOnClick(3)
+click('Save job')
+eq(B:ActiveSlot('LT:1').source,3)
+moveOnClick(2)
+eq(B:ActiveSlot('LT:1').source,3)
+click('Discard')
+eq(B:ActiveSlot('LT:1').source,3)
+moveOnClick(2)
+click('Save job')
+local moved=B:ActiveSlot('LT:1')
+eq(moved.source,2)
+assert(not moved.layers[3]['LT:1'] and not moved.layers[1]['LT:1'])
+moveOnClick(1)
+click('Discard')
+eq(B:ActiveSlot('LT:1').source,2)
+moveOnClick(1)
+click('Save job + global')
+eq(B:ActiveSlot('LT:1').source,1)
+B:LoadDefaults('Test',100,1)
+eq(B:ActiveSlot('LT:1').source,1)
+B:LoadDefaults('Test',100,15)
+local reloaded=B:ActiveSlot('LT:1')
+eq(reloaded.source,1)
+eq(reloaded.binding.Label,roll.Label)
+assert(not reloaded.layers[2]['LT:1'] and not reloaded.layers[3]['LT:1'])
+-- A stale editor must not write to a newly selected palette.
+B:Select('Util')
+local ok=pcall(function() B:SaveSlot(reloaded,3,roll) end)
+assert(not ok and B:ActiveSlot('LT:1').source==1)
+print('Controller diagrams, remaps, scope moves, discard, save and reload passed.')
 print('Rules, simulation, transitions, commands, drafts, presets, live status and controller order passed.')

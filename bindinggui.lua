@@ -11,22 +11,12 @@ local EquipFirst = require('equipfirst');
 local header = { 1.0, 0.75, 0.55, 1.0 };
 local activeHeader = { 0.5, 1.0, 0.5, 1.0 };
 local state = { IsOpen={ false } };
-local draftEdit
+local Slot=require('bindingslot')
+local draftEdit,slot
 local wsmap = require('resources.wsmap');
 local Setup = {};
 local Update = {};
 
-
-local buttonText = {
-    'Left Grouping, Top Square',
-    'Left Grouping, Right Square',
-    'Left Grouping, Bottom Square',
-    'Left Grouping, Left Square',
-    'Right Grouping, Top Square',
-    'Right Grouping, Right Square',
-    'Right Grouping, Bottom Square',
-    'Right Grouping, Left Square'
-};
 
 local function CheckBox(display, field)
     local displayName = display;
@@ -373,18 +363,63 @@ local function AttemptBind()
     elseif not binding and state.Combos.Type[state.Indices.Type] ~= 'Empty' then
         return false;
     end
+    local target=state.Indices.Scope
+    if Slot.occupied(slot,target) and slot.confirmed~=target then return false end
     if draftEdit then
-        draftEdit.save(binding)
-        return true
+        local ok,globals=Slot.apply(slot,target,binding,slot.keep,slot.confirmed==target)
+        if ok then draftEdit.save(globals) end
+        return ok
     end
-    if (state.Indices.Scope == 1) then
-        return gBindings:BindGlobal(state.Hotkey, binding) ~= false;
-    elseif (state.Indices.Scope == 2) then
-        return gBindings:BindJob(state.Hotkey, binding) ~= false;
-    elseif (state.Indices.Scope == 3) then
-        return gBindings:BindPalette(state.Hotkey, binding) ~= false;
+    return gBindings:SaveSlot(slot,target,binding,slot.keep,slot.confirmed==target)
+end
+
+local scopeHelp={
+    'Global applies to all jobs unless a job or palette overrides it.',
+    'Job applies to all palettes on this job unless a palette overrides it.',
+    'Palette applies to this palette only.'
+}
+local function ScopeControls()
+    local target=state.Indices.Scope
+    local source=slot.source
+    local empty=not state.Stack and state.Combos.Type[state.Indices.Type]=='Empty'
+    if slot.lastTarget~=target or slot.empty~=empty then
+        slot.confirmed,slot.keep=nil,false
+        slot.lastTarget,slot.empty=target,empty
+    end
+    if target==1 then
+        imgui.TextColored(header,'Global changes affect all jobs.')
+    elseif target==2 then
+        imgui.TextColored(header,'Job applies across its palettes.')
+    end
+    if not source or source==target then return end
+    imgui.Separator()
+    if empty then
+        imgui.TextWrapped('Empty clears only the selected scope.')
     else
-        return false;
+        local action=slot.keep and 'Copy' or 'Move'
+        imgui.TextColored(header,action..' from '..Slot.names[source]..' to '..Slot.names[target])
+        if imgui.Checkbox('Keep original (copy)',{slot.keep}) then slot.keep=not slot.keep end
+        if not slot.keep and source==1 then
+            imgui.TextWrapped('Other jobs will lose this global binding.')
+        elseif not slot.keep and source==2 and target==3 then
+            imgui.TextWrapped('Other palettes will lose this job binding.')
+        end
+        if slot.keep and source>target then
+            imgui.TextWrapped('The original still takes priority here.')
+        elseif source==3 and target==1 and slot.layers[2][slot.key] then
+            imgui.TextWrapped('A Job binding still takes priority here.')
+        end
+    end
+    local other=Slot.occupied(slot,target)
+    if other then
+        local entry=other.Entries and other.Entries[1] or other
+        imgui.TextColored(header,Slot.names[target]..' already has a binding')
+        imgui.PushTextWrapPos(0)
+        imgui.TextUnformatted(entry.Label or entry.ActionType)
+        imgui.PopTextWrapPos()
+        if imgui.Checkbox(empty and 'Confirm removal' or 'Replace existing binding',{slot.confirmed==target}) then
+            slot.confirmed=slot.confirmed~=target and target or nil
+        end
     end
 end
 
@@ -406,7 +441,6 @@ function exposed:GetMacroState()
 end
 
 function exposed:HandleButton(button, pressed)
-    if draftEdit and state.SelectedIndex==1 and (button=='BindingNext' or button=='BindingPrevious') then return end
     if (pressed) then
         if (button == state.RepeatButton) then
             if (state.RepeatDelay > 0.05) then
@@ -819,17 +853,15 @@ function exposed:Render()
                     end
                     imgui.BeginChild('BindingChild', { 253, 452 }, ImGuiChildFlags_Borders);
                     imgui.TextColored(header, 'Combo Type');
-                    imgui.Text(Combos.GetStateName(state.MacroState));
+                    imgui.TextUnformatted(Combos.GetLayerLabel(state.MacroState));
                     imgui.TextColored(header, 'Macro Button');
-                    imgui.Text(buttonText[state.MacroButton]); 
+                    imgui.TextUnformatted(Combos.GetButtonLabel(state.MacroButton));
                     if draftEdit then
-                        imgui.TextColored(header,'Palette override')
                         imgui.TextUnformatted(draftEdit.label)
-                        imgui.ShowHelp('Bind updates the draft. Empty removes the override. Save job to apply.')
-                    else
-                        ComboBox('Scope', 'Scope', state.SelectedIndex == 1 and activeHeader or header);
-                        imgui.ShowHelp('Determines how wide the binding will apply.  Job binds are used to fill empty slots in palette binds, then global binds are used to fill any remaining empty slots.');
+                        imgui.ShowHelp('Bind stages the change. Save in the palette editor to apply it.')
                     end
+                    ComboBox('Scope', 'Scope', state.SelectedIndex == 1 and activeHeader or header);
+                    imgui.ShowHelp(scopeHelp[state.Indices.Scope]..' Changing scope moves the binding unless you keep the original.')
                     ComboBox('Action Type', 'Type', state.SelectedIndex == 2 and activeHeader or header);
                     local kind = state.Combos.Type[state.Indices.Type];
                     if (#state.Combos.Action > 0) then
@@ -968,6 +1000,7 @@ function exposed:Render()
                 imgui.SameLine();
                 PriorityPanel(state.Stack);
             end
+            ScopeControls()
             local stack = state.Stack;
             if stack then
                 imgui.Separator();
@@ -994,11 +1027,13 @@ function exposed:Render()
                 else
                     imgui.SetCursorPos({ 202, imgui.GetCursorPosY() });
                 end
+                imgui.BeginDisabled(Slot.occupied(slot,state.Indices.Scope)~=nil and slot.confirmed~=state.Indices.Scope)
                 if imgui.Button('Bind', { 60, 0 }) then
                     if (AttemptBind()) then
                         state = { IsOpen = { false } };
                     end
                 end
+                imgui.EndDisabled()
             end
         end
         imgui.End();
@@ -1011,32 +1046,25 @@ function exposed:Render()
     end
 end
 
-function exposed:EditPalette(layer,button,binding,label,save,pages)
-    local entry=require('palettes').copy(binding)
-    if entry then entry.Scope=3 end
-    self:Show(layer,button,{Binding=entry,save=save,label=label,pages=pages})
+function exposed:EditPalette(layer,button,editSlot,label,save,pages)
+    self:Show(layer,button,{slot=editSlot,save=save,label=label,pages=pages})
 end
 
 function exposed:Show(macroState, macroButton, draft)
     draftEdit=draft
-    local square = draft or gSingleDisplay:GetElementByMacro(macroState, macroButton);
-    if square == nil then
-        state = { IsOpen = { false } };
-        return;
-    end
-
     local hotkey = Combos.GetButtonAlias(macroState, macroButton);
     if hotkey == nil then
         state = { IsOpen = { false } };
         return;
     end
-    local binding = square.Binding;
+    slot=draft and draft.slot or gBindings:ActiveSlot(hotkey)
+    local binding=require('palettes').copy(slot.binding)
     if binding and binding.ActionType == 'Adaptive' then
         local stack = { entries={}, index=1, filter={''}, fixed=binding.FixedDisplay };
         for i,entry in ipairs(binding.Entries) do stack.entries[i] = entry; end
-        OpenEntry(macroState, macroButton, hotkey, stack.entries[1], stack, binding.Scope);
+        OpenEntry(macroState, macroButton, hotkey, stack.entries[1], stack, slot.source);
     else
-        OpenEntry(macroState, macroButton, hotkey, binding);
+        OpenEntry(macroState, macroButton, hotkey, binding, nil, slot.source);
     end
 end
 

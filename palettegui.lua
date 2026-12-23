@@ -1,6 +1,7 @@
 local im=require('imgui')
 local P=require('palettes')
 local combos=require('combos')
+local buttons=require('palettebuttons')
 local M={}
 local mint={0.42,0.93,0.82,1}
 local quiet={0.69,0.78,0.84,1}
@@ -52,9 +53,9 @@ local function dirty()
     d.notice=nil
 end
 local function load(job)
-    local current,s=gBindings:Current()
+    local current,s,_,globals=gBindings:Current()
     local draft=gBindings:Draft(job)
-    d={abbr=job,job=draft,revision=gBindings.revision,layer=1,index=1,rule=1,
+    d={abbr=job,job=draft,globals=P.copy(globals),revision=gBindings.revision,layer=1,index=1,rule=1,
         name={''},filter={''},template=job=='SMN' and 1 or 2}
     if not draft then return end
     if current==job then d.index=select(2,P.find(draft,s.active)) or 1 end
@@ -106,38 +107,37 @@ local function ordered(id,items,selected,label,height)
 end
 
 local function preview(job,page,editable)
-    local _,_,_,global=gBindings:Current()
-    local layers,states={},{}
-    local function layer(n)
-        local label=combos.GetComboPrefix(n)
-        states[label]=n
-        layers[#layers+1]=label
-    end
-    for i=1,combos.GetStateCount() do layer(i) end
-    for i=2,combos.GetMaxComboLayers() do
-        layer(combos.GetBothState(3,i)); layer(combos.GetBothState(4,i))
-    end
     text('Trigger layer'); line()
-    local chosen=combo('layer',combos.GetComboPrefix(d.layer),layers,108)
-    if chosen then d.layer=states[chosen] end
-    line(); im.TextColored(quiet,editable and 'Select a button to edit this palette' or 'Preview only')
-    im.TextColored(quiet,string.format('%-10s %-11s %s','Button','Set by','Action'))
-    for i=1,8 do
-        local key=combos.GetButtonAlias(d.layer,i)
-        local own=page.Bindings[key]
-        local binding=own or job.Default[key] or global[key]
-        local where=own and 'Palette' or job.Default[key] and 'Job' or binding and 'Global' or '-'
-        local label=binding and (binding.ActionType=='Adaptive' and ('Adaptive / '..binding.Entries[1].Label) or binding.Label) or 'Empty'
-        local row=string.format('%-10s %-11s %s',key,where,label)
-        if editable then
-            if im.Selectable(row..'###slot'..i,false) then
-                gBindingGUI:EditPalette(d.layer,i,binding,d.abbr..' / '..page.Name,function(value)
-                    page.Bindings[key]=value
-                    dirty()
-                end,job.Palettes)
-            end
-        else text(row) end
+    im.SetNextItemWidth(140)
+    if im.BeginCombo('##layer',combos.GetLayerLabel(d.layer)) then
+        local function layer(n)
+            if im.Selectable(combos.GetLayerLabel(n)..'##layer'..n,n==d.layer) then d.layer=n end
+        end
+        for i=1,combos.GetStateCount() do layer(i) end
+        for i=2,combos.GetMaxComboLayers() do
+            layer(combos.GetBothState(3,i)); layer(combos.GetBothState(4,i))
+        end
+        im.EndCombo()
     end
+    for _,view in ipairs({'Visual','List'}) do
+        line()
+        local active=(gSettings.PaletteView or 'Visual')==view
+        if active then im.PushStyleColor(ImGuiCol_Button,{0.10,0.40,0.39,1}) end
+        if button(view) and not active then
+            gSettings.PaletteView=view
+            settings.save()
+        end
+        if active then im.PopStyleColor() end
+    end
+    line()
+    im.TextColored(quiet,editable and 'Click to edit' or 'Preview only')
+    im.ShowHelp('Hover for details. An asterisk marks adaptive bindings. Set by shows where a binding is saved.')
+    buttons.render(job,page,d.globals,d.layer,editable,function(i,slot)
+        gBindingGUI:EditPalette(d.layer,i,slot,d.abbr..' / '..page.Name,function(globalsChanged)
+            if globalsChanged then d.globalsDirty=true end
+            dirty()
+        end,job.Palettes)
+    end)
 end
 
 local function pageActions(job,p)
@@ -158,7 +158,8 @@ local function pageActions(job,p)
         local name=d.name[1]
         local valid=P.validName(job,name)
         line()
-        if button(d.operation..'##apply',not valid) then
+        local action=d.operation=='New palette' and 'Create' or d.operation
+        if button(action..'##apply',not valid) then
             if d.operation=='Rename' then P.rename(job,p,name)
             else
                 local bindings=d.operation=='Duplicate' and P.copy(p.Bindings) or {}
@@ -578,9 +579,9 @@ function M.render(tab)
     else test(d.job,live) end
     im.EndChild()
     local issue=P.validate(d.job)
-    if button('Save job',not d.dirty or d.suggestions~=nil or issue~=nil) then
+    if button(d.globalsDirty and 'Save job + global' or 'Save job',not d.dirty or d.suggestions~=nil or issue~=nil) then
         local job,index,layer,rule=d.abbr,d.index,d.layer,d.rule
-        if gBindings:Commit(job,d.job,d.revision) then
+        if gBindings:Commit(job,d.job,d.revision,d.globalsDirty and d.globals or nil) then
             load(job)
             d.index,d.layer,d.rule=index,layer,rule
             d.notice='Saved '..job..' settings.'
@@ -592,6 +593,7 @@ function M.render(tab)
     if d.suggestions then text('Preview only. Your list stays unchanged until you apply.')
     elseif d.dirty and not issue and d.abbr==abbr and (not not auto)~=(not not d.job.Switching.On) then
         im.TextColored(amber,'Save to turn automatic switching '..(auto and 'off.' or 'on.'))
+    elseif d.globalsDirty then im.TextColored(amber,issue or 'Global changes affect all jobs.')
     elseif d.dirty then im.TextColored(amber,issue or 'Unsaved changes for '..d.abbr)
     elseif d.notice then title(d.notice)
     else im.TextColored(quiet,'Editing '..d.abbr..' settings') end

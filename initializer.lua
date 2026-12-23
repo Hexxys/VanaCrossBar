@@ -68,6 +68,7 @@ local defaultSettings = T{
 
     --Controller Tab..
     Controller = 'dualsense',
+    PaletteView = 'Visual',
     BindMenuTimer = 1,
     TapTimer = 0.4,
 };

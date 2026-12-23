@@ -25,6 +25,18 @@ assert(read(new..file)=='return 11' and read(old..file)=='return 11')
 M.replace(new..file,'return 12')
 assert(not M.migrate(root..'\\') and read(new..file)=='return 12')
 assert(not pcall(M.replace,new..file,'broken {') and read(new..file)=='return 12')
+-- Failure after installing globals must restore their original bytes.
+local globals,job=root..'\\globals.lua',root..'\\SMN.lua'
+M.replace(globals,'return 1')
+M.replacePair(globals,'return 2',job,'return 3')
+assert(read(globals)=='return 2' and read(job)=='return 3')
+assert(not pcall(M.replacePair,globals,'return 4',job,'bad {'))
+assert(read(globals)=='return 2' and read(job)=='return 3')
+-- The second target is an existing directory. Windows refuses to replace it.
+local success,reason=pcall(M.replacePair,globals,'return 5',old,'return 6')
+assert(not success and reason:find('Restored global bindings',1,true))
+assert(read(globals)=='return 2')
+assert(os.remove(globals) and os.remove(job))
 for _,path in ipairs({old,new}) do
     assert(os.remove(path..file))
     for _,suffix in ipairs({'\\resources\\controllers','\\resources',''}) do

@@ -41,14 +41,25 @@ To roll back, unload VanaCrossBar and restore your old startup command. The orig
 
 **Current job** and **Active palette** tell you which bindings you are using in game. **Job to edit** controls which settings you see. Selecting a palette under **My palettes** lets you inspect or edit it. To switch your crossbar to that palette, choose **Use now**. This is available on your current job after you save or discard any edits.
 
-- Choose **New palette**, **Duplicate** or **Rename**, then enter a name. Renaming updates rule references. Check any hand-written commands that use the old name.
+- Choose **New palette**, enter a name and click **Create**. Use **Duplicate** to start with a copy of another palette. Renaming updates rule references. Check any hand-written commands that use the old name.
 - **Include in Next / Previous** controls which palettes the controller cycles through. For example, if you uncheck Util and save, the controller skips it. You can still select Util directly or use it in a rule. With automatic switching on, the automatic choice always comes first, even when unchecked.
 - Drag the handles or use **Up** and **Down** to change the order. Check the preview below the checkbox before saving.
 - To delete the starting palette, choose another starting palette first. To delete a palette used by a rule, update that rule first.
 
-Choose a layer and click a slot to edit its palette override. The row shows whether the effective binding comes from Palette, Job or Global. Bind updates this draft. Empty removes the override and exposes any inherited binding. Use normal Bind Mode for job and global bindings. **Show all** helps when editing a different job. The action catalog otherwise uses the currently loaded character.
+### Edit controller buttons
 
-**Save job** commits a draft. **Discard** reloads it. Save or discard before changing the edited job. Changing your actual job or editing live bindings can make a draft stale. The editor requires reloading it rather than overwriting newer data. Unsaved changes do not survive addon unload.
+Select a **Trigger layer**. **Visual** shows the D-pad and face buttons in two groups. **List** shows the same buttons with **Set by** and **Action** columns. VanaCrossBar remembers your choice per character. Both views follow your controller and button mapping. For example, the top face button is Triangle on a stock DualSense, Y on Xbox and X on Switch Pro.
+
+Hover for the full action name, binding scope and saved key. An asterisk marks an adaptive binding in Visual view. Its tooltip lists the priority order. Click any button under **My palettes** to edit it. The **Test** tab is read-only.
+
+**Scope** starts at the level shown by **Set by**. Changing it moves the binding. For example, change Hunter's Roll from **Palette** to **Job** and click **Bind**. After **Save job**, other palettes on that job inherit the roll unless they have their own override. The original palette entry is removed.
+
+- Choose **Keep original (copy)** when you want a separate override and want to retain the original. A more specific binding still wins.
+- If the destination is occupied, check the existing action and confirm replacement first.
+- **Empty** clears only the selected scope. Removing a palette override can reveal an inherited job or global binding.
+- **Show all** helps when editing a different job. The action catalog otherwise uses the currently loaded character.
+
+**Bind** stages edits in My palettes. **Save job** applies the draft. When it includes global edits the button reads **Save job + global**. **Discard** drops all staged changes. Save or discard before changing the edited job. If your actual job or live bindings change, reload the draft before editing again. Unsaved changes do not survive addon unload.
 
 ### Starting palette and automatic switching
 
@@ -158,7 +169,9 @@ For each combination, you have up to 8 macro keys (your D-pad directions and fac
   * Bindings are stored using `<PREFIX>:<1-8>` keys (e.g. `LT:1`, `RT:7`, `LTRT:4`, `RTLT:2`, `LT2:3`, `LT3:5`, `RT4:8`), remaining fully compatible with existing binding files. Existing settings files without `MaxTapLayers` migrate automatically from `EnableDoubleTap` (and legacy `EnableTripleTap` if present).
 
 ## Binding Scope
-Most of the options in the binding menu are self-explanatory, but scope may need a little further explanation.  When building your active macro set, VanaCrossBar will first look at your current palette and fill all squares it contains.  Then, if you have any empty squares, VanaCrossBar will look at your job bindings and fill them as able.  Finally, it will look at your global bindings and fill as able.  So, if you bind something to global, that slot will show up on all jobs and palettes until you override it with a job-specific or palette-specific macro.  If you bind something to job, it will show up on all palettes for that job until you override it with a palette-specific macro.
+VanaCrossBar checks each button in order. **Palette** applies to one palette, **Job** fills gaps across the job's palettes, and **Global** fills remaining gaps across all jobs for this character. Moving a shared binding to a narrower scope removes it from other palettes or jobs that inherited it. **Keep original (copy)** lets you keep the shared binding.
+
+Regular controller Bind Mode saves immediately when you press **Bind**. The [palette editor](#edit-controller-buttons) lets you review multiple edits before saving.
 
 ## Palette commands
 

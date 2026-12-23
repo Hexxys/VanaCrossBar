@@ -15,13 +15,50 @@ unsigned long __stdcall GetLastError(void);
 local win=ffi.load('kernel32')
 local M={}
 
-function M.replace(path,data)
+local function stage(path,data)
     assert(loadstring(data),'Invalid binding data')
     local temp=path..'.writing'
     local f=assert(io.open(temp,'wb'))
     local result=f:write(data)
-    assert(f:close() and result,'Cannot write '..temp)
-    assert(win.MoveFileExA(temp,path,9)~=0,'Cannot replace '..path)
+    if not f:close() or not result then
+        os.remove(temp)
+        error('Cannot write '..temp)
+    end
+    return temp
+end
+
+function M.replace(path,data)
+    local temp=stage(path,data)
+    if win.MoveFileExA(temp,path,9)==0 then
+        os.remove(temp)
+        error('Cannot replace '..path)
+    end
+end
+
+-- Global moves span two files. Stage both before installing either. Retain the
+-- previous global file for recovery if Windows refuses the second replacement.
+function M.replacePair(globalPath,globalData,jobPath,jobData)
+    local restore=globalPath..'.rollback'
+    local first=stage(globalPath,globalData)
+    local ok,second=pcall(stage,jobPath,jobData)
+    if not ok then os.remove(first); error(second) end
+    if win.CopyFileA(globalPath,restore,1)==0 then
+        os.remove(first)
+        os.remove(second)
+        error('Cannot back up globals. Check '..restore)
+    end
+    if win.MoveFileExA(first,globalPath,9)==0 then
+        os.remove(first)
+        os.remove(second)
+        os.remove(restore)
+        error('Cannot replace '..globalPath)
+    end
+    if win.MoveFileExA(second,jobPath,9)==0 then
+        os.remove(second)
+        assert(win.MoveFileExA(restore,globalPath,9)~=0,'Restore globals from '..restore..' before reloading.')
+        error('Could not save job. Restored global bindings.')
+    end
+    os.remove(restore)
 end
 
 local function copyTree(from,to)
