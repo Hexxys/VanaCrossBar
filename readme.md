@@ -52,6 +52,8 @@ Select a **Trigger layer**. **Visual** shows the D-pad and face buttons in two g
 
 Visual view uses the active DualSense, Xbox, Switch Pro or Stadia mapping to draw the buttons. If Steam Input presents your controller as Xbox, enable **Controller > Use Steam button artwork** for Steam-style buttons. This setting leaves your controls and bindings unchanged.
 
+On the **Classic** HUD, **Components > Controller feedback** highlights the physical D-pad direction or face button while you hold a macro combination. For example, LT + Up lights only the left D-pad on the double crossbar. This indicates input even on an empty slot. The **Trigger** overlay still shows action activation separately. Disable controller feedback to restore the original static graphics. Compact has no center graphics.
+
 Hover for the full action name, binding scope and saved key. An asterisk marks an adaptive binding in Visual view. Its tooltip lists the priority order. Click any button under **My palettes** to edit it. The **Test** tab is read-only.
 
 **Scope** starts at the level shown by **Set by**. Changing it moves the binding. For example, change Hunter's Roll from **Palette** to **Job** and click **Bind**. After **Save job**, other palettes on that job inherit the roll unless they have their own override. The original palette entry is removed.

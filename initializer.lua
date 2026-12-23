@@ -44,6 +44,7 @@ local defaultSettings = T{
     ShowSkillchainIcon = true,
     ShowSkillchainAnimation = true,
     ShowTrigger = true,
+    ShowControllerFeedback = true,
     ShowReadyPulse = true,
     ReadyPulseHz = 1.0,
     ReadyPulseMinAlpha = 0.45,

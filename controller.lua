@@ -3,6 +3,8 @@ local imgui = require('imgui');
 local controller = {
     dInputCB = false,
     xInputCB = false,
+    -- Raw physical buttons routed to macros on the current trigger layer.
+    HeldButtons = {},
     BindMenuState = {
         Active = false,
         Pending = false,
@@ -90,6 +92,7 @@ function controller:InitializeControls()
 end
 
 function controller:SetLayout(layoutName)
+    self.HeldButtons = {};
     gBindingGUI:Close();
     self.BindMenuState.Active = false;
     if self.dInputCB == true then
@@ -183,6 +186,8 @@ function controller:UpdateTrigger(side, pressed)
     local state = self.ComboState;
     local other = (side == 'Left') and 'Right' or 'Left';
     if state[side] == pressed then return; end
+    -- A new layer must never inherit a press from the previous one.
+    if next(self.HeldButtons) then self.HeldButtons = {}; end
     state[side] = pressed;
     local now = os.clock();
     if (not pressed) then
@@ -222,6 +227,7 @@ function controller:UpdateTrigger(side, pressed)
 end
 
 function controller:Trigger(button, pressed)
+    if not pressed then self.HeldButtons[button] = nil; end
     local controls = gSettings.Controls[self.Layout.Name];
 
     if (gSettings.AllowInventoryPassthrough == true) then
@@ -276,6 +282,7 @@ function controller:Trigger(button, pressed)
                     gBindingGUI:Show(self:GetMacroState(), i);
                     return true;
                 else
+                    self.HeldButtons[button] = true;
                     gSingleDisplay:Activate(self:GetMacroState(), i);
                     return true;
                 end

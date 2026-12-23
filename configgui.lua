@@ -301,6 +301,8 @@ function exposed:Render()
                     imgui.ShowHelp('Display action cost indicators.');
                     CheckBox('Trigger', 'ShowTrigger');
                     imgui.ShowHelp('Shows an overlay when you activate an action.');
+                    CheckBox('Controller feedback', 'ShowControllerFeedback');
+                    imgui.ShowHelp('Light up held D-pad and face buttons on the Classic crossbar. Turn off to restore the original graphics.');
                     CheckBox('Ready Pulse', 'ShowReadyPulse');
                     imgui.ShowHelp('Master toggle for the ready-pulse effect. Each macro must also have Ready Pulse enabled in its bindings to actually pulse.');
                     CheckBox('SC Icon', 'ShowSkillchainIcon');

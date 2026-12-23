@@ -1,4 +1,5 @@
 local Combos = require('combos');
+local icons = require('buttonglyphs');
 local d3d8 = require('d3d8');
 local Element = require('element');
 local ffi = require('ffi');
@@ -62,7 +63,7 @@ end
 local d3dwhite = d3d8.D3DCOLOR_ARGB(255, 255, 255, 255);
 local vec_font_scale = ffi.new('D3DXVECTOR2', { 1.0, 1.0, });
 local vec_position = ffi.new('D3DXVECTOR2', { 0, 0, });
-function DoubleDisplay:Render(macroState, forceSingle)
+function DoubleDisplay:Render(macroState, forceSingle, held)
     if (self.Valid == false) then
         return;
     end
@@ -78,7 +79,9 @@ function DoubleDisplay:Render(macroState, forceSingle)
 
         local associatedState = object.AssociatedState;
         if (not forceSingle) or (associatedState == nil) or (associatedState == macroState) then
-            sprite:Draw(component.Texture, component.Rect, component.Scale, nil, 0.0, vec_position, d3dwhite);
+            if not icons.hud(object, component, vec_position, associatedState == macroState and held or nil) then
+                sprite:Draw(component.Texture, component.Rect, component.Scale, nil, 0.0, vec_position, d3dwhite);
+            end
         end
     end
 

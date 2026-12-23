@@ -134,7 +134,10 @@ ashita.events.register('d3d_present', 'd3d_present_cb', function ()
     else
         renderTarget = gSingleDisplay;
     end
-    renderTarget:Render(macroState, halfDouble);
+    -- Forced layout and binding previews above never receive live input.
+    local held = macroState ~= 0 and not gController.BindMenuState.Active
+        and not gBindingGUI:GetActive() and gController.HeldButtons or nil;
+    renderTarget:Render(macroState, halfDouble, held);
 end);
 
 ashita.events.register('mouse', 'mouse_cb', function (e)
