@@ -2,6 +2,7 @@
 local im=require('imgui')
 local combos=require('combos')
 local Slot=require('bindingslot')
+local P=require('palettes')
 local pad={}
 local colors={
     {0.72,0.78,1,1}, {1,0.79,0.48,1}, {0.43,0.92,0.83,1},
@@ -52,17 +53,72 @@ local function afterRemoval(slot)
     return 'Empty'
 end
 
--- Only the visible scope is removed. The same draft and save callback are
--- shared with the binding editor, including its combined job/global save.
-local function actions(slot,combo,full,changed)
-    im.TextUnformatted(combo)
-    local source=slot.source
-    if not source then
-        im.Separator()
-        return im.MenuItem('Bind...')
+-- Capture by value and clone again on each paste. Scope is display
+-- metadata populated by the live bar, never part of the copied action.
+local function copy(slot,origin,full)
+    local value=P.copy(slot.binding)
+    value.Scope=nil
+    gBindings.copiedBinding={value=value,origin=origin,label=full,when=os.clock()}
+end
+
+local function paste(slot,changed)
+    local clip=gBindings.copiedBinding
+    if not clip then
+        im.BeginDisabled(true)
+        im.MenuItem('Paste')
+        im.EndDisabled()
+        return
+    end
+
+    local apply
+    if slot.source==3 then
+        if im.BeginMenu('Paste',true) then
+            im.PushTextWrapPos(320)
+            im.TextUnformatted('Current    '..describe(slot.binding))
+            im.TextUnformatted('New    '..clip.label)
+            im.PopTextWrapPos()
+            apply=im.MenuItem('Replace binding')
+            im.EndMenu()
+        end
+    else
+        apply=im.MenuItem('Paste')
     end
     im.PushTextWrapPos(320)
-    im.TextUnformatted(full)
+    im.TextUnformatted('Copied    '..clip.label)
+    im.TextUnformatted(clip.origin)
+    if slot.source and slot.source~=3 then
+        im.TextColored(muted,'Overrides '..Slot.names[slot.source]..' on this palette only')
+    end
+    im.PopTextWrapPos()
+
+    if apply then
+        -- Keep the inherited layer even if the destination currently
+        -- resolves to a shared Job or Global action.
+        local ok,global=Slot.apply(slot,3,P.copy(clip.value),true)
+        if ok then changed(global) end
+    end
+end
+
+local function actions(slot,combo,full,changed,origin)
+    local source=slot.source
+    im.TextUnformatted(combo..(source and '    '..Slot.names[source] or ''))
+    if source then
+        im.PushTextWrapPos(320)
+        im.TextUnformatted(full)
+        im.PopTextWrapPos()
+    end
+    im.Separator()
+    local edit=im.MenuItem(source and 'Edit...' or 'Bind...')
+    if source and im.MenuItem('Copy') then copy(slot,origin..' / '..combo,full) end
+    paste(slot,changed)
+    if not source then return edit end
+
+    im.Separator()
+    if im.MenuItem('Remove from '..Slot.names[source]) then
+        local ok,global=Slot.apply(slot,source,nil)
+        if ok then changed(global) end
+    end
+    im.PushTextWrapPos(320)
     if slot.binding.ActionType=='Adaptive' then
         im.TextColored(colors[2],'Removes the entire adaptive stack')
     end
@@ -71,15 +127,11 @@ local function actions(slot,combo,full,changed)
     else im.TextColored(muted,'This palette only') end
     im.TextUnformatted('After removal    '..afterRemoval(slot))
     im.PopTextWrapPos()
-    im.Separator()
-    if im.MenuItem('Remove from '..Slot.names[source]) then
-        local ok,global=Slot.apply(slot,source,nil)
-        if ok then changed(global) end
-    end
-    return im.MenuItem('Edit...')
+    return edit
 end
 
-function pad.render(job,page,globals,layer,editable,open,changed)
+function pad.render(draft,page,editable,open,changed)
+    local job,globals,layer=draft.job,draft.globals,draft.layer
     local visual=gSettings.PaletteView~='List'
     local draw,x,y,w,h,line,positions,style
     if visual then
@@ -114,7 +166,8 @@ function pad.render(job,page,globals,layer,editable,open,changed)
         end
         if editable and im.BeginPopupContextItem('actions##'..key..'/'..page.Name) then
             local slot=Slot.new(job,page,globals,key)
-            clicked=actions(slot,combos.GetLayerLabel(layer)..' + '..name,full,changed)
+            clicked=actions(slot,combos.GetLayerLabel(layer)..' + '..name,full,changed,
+                draft.abbr..' / '..page.Name)
             im.EndPopup()
         elseif hover then
             im.BeginTooltip()

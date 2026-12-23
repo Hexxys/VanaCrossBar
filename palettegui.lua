@@ -116,7 +116,7 @@ local function ordered(id,items,selected,label,rows)
     return selected
 end
 
-local function preview(job,page,editable)
+local function preview(page,editable)
     im.AlignTextToFramePadding()
     text('Trigger layer'); line()
     im.SetNextItemWidth(140)
@@ -140,14 +140,16 @@ local function preview(job,page,editable)
         end
         if active then im.PopStyleColor() end
     end
-    local hint=editable and 'Right-click for actions' or 'Preview only'
+    local clip=editable and gBindings.copiedBinding
+    local copied=clip and os.clock()-clip.when<2
+    local hint=copied and 'Binding copied' or editable and 'Right-click for actions' or 'Preview only'
     inlineIfFits(im.CalcTextSize(hint)+36)
-    im.TextColored(quiet,hint)
+    im.TextColored(copied and mint or quiet,hint)
     local help='Hover for details. An asterisk marks adaptive bindings. Set by shows where a binding is saved.'
-    im.ShowHelp(editable and 'Click to edit. Right-click to remove a binding. '..help or help)
+    im.ShowHelp(editable and 'Click to edit. Right-click to copy, paste or remove a binding. '..help or help)
     im.Spacing()
-    buttons.render(job,page,d.globals,d.layer,editable,function(i,slot)
-        gBindingGUI:EditPalette(d.layer,i,slot,d.abbr..' / '..page.Name,bindingChanged,job.Palettes)
+    buttons.render(d,page,editable,function(i,slot)
+        gBindingGUI:EditPalette(d.layer,i,slot,d.abbr..' / '..page.Name,bindingChanged,d.job.Palettes)
     end,bindingChanged)
 end
 
@@ -249,7 +251,7 @@ local function pages(job)
     wrapped(label..'    '..order)
     if cfg.On then im.TextColored(quiet,'The automatic choice is always first in the controller order.') end
     sep()
-    preview(job,p,true)
+    preview(p,true)
 end
 
 local fields={}
@@ -548,7 +550,7 @@ local function test(job,live)
         wrapped(summary(r))
     end
     if index==0 then text('No rule matched. Using the starting palette.') end
-    if target then sep(); preview(job,P.find(job,target),false) end
+    if target then sep(); preview(P.find(job,target),false) end
 end
 
 function M.render(tab)

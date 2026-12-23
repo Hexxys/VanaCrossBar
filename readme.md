@@ -10,6 +10,7 @@ VanaCrossBar is an independently maintained continuation of [tCrossBar](https://
 
 ## What's new in 3.2.0
 
+- **Copy and paste bindings.** Copy a full binding, including adaptive entries and their priority order, then paste it across buttons, trigger layers, palettes or jobs.
 - **Quick unbinding.** Right-click a button in **My palettes** in Visual or List view. Choose **Remove from Palette**, **Remove from Job** or **Remove from Global** to clear the binding shown. The menu shows which scope owns it and what will appear in its place. Save to apply or choose **Discard** to undo pending edits.
 
 ## What's new in 3.1.0
@@ -67,6 +68,10 @@ Visual view uses the active DualSense, Xbox, Switch Pro or Stadia mapping to dra
 On the **Classic** HUD, **Components > Controller feedback** highlights the physical D-pad direction or face button while you hold a macro combination. For example, LT + Up lights only the left D-pad on the double crossbar. This indicates input even on an empty slot. The **Trigger** overlay still shows action activation separately. Disable controller feedback to restore the original static graphics. Compact has no center graphics.
 
 Hover for the full action name, binding scope and saved key. An asterisk marks an adaptive binding in Visual view. Its tooltip lists the priority order. Click any button under **My palettes** to edit it. The **Test** tab is read-only.
+
+Right-click a binding and choose **Copy**. Select a destination palette, trigger layer or **Job to edit**, then right-click a button and choose **Paste**. The menu shows the copied action and where it came from. Paste always writes to the destination palette. It preserves inherited Job and Global bindings. If a palette binding already exists, choose **Replace binding** to confirm.
+
+Each paste is an independent copy. You can paste repeatedly, including after saving or discarding a draft. Save or discard pending edits before switching jobs in the editor. The clipboard stays inside VanaCrossBar and clears when you change characters or unload the addon.
 
 Right-click a button or list row to **Edit** or **Remove** a binding. Empty slots offer **Bind**. Removing a palette override can reveal a job or global binding. Removing a shared binding affects every palette or job that inherits it. An adaptive binding is removed as a whole. To change a single entry, choose **Edit**.
 
