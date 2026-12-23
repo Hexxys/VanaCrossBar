@@ -24,6 +24,12 @@ jobs:
           set -euo pipefail
           REPO_NAME="VanaCrossBar"
 
+          VERSION=$(awk -F"'" '/^addon[.]version[[:space:]]*=/ {print $2}' VanaCrossBar.lua)
+          if [[ -z "$VERSION" || "v$VERSION" != "$GITHUB_REF_NAME" ]]; then
+            echo "::error::VanaCrossBar.lua declares '$VERSION' but the release tag is '$GITHUB_REF_NAME'"
+            exit 1
+          fi
+
           mkdir -p "dist/addons/${REPO_NAME}"
           
           rsync -a --delete \

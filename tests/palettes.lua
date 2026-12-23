@@ -102,7 +102,10 @@ pet=0xffff;eq(live.read(15,100).Pet,nil)
 pet=5;eq(live.read(15,500),nil)
 ashita={fs={exists=function(p) return files[p]~=nil end,create_directory=yes,get_directory=function() return {'classic.lua'} end},
     events={register=function(e,_,fn) events[e]=fn end}}
-addon={name='VanaCrossBar',version='3.0.0'}
+local entry=assert(io.open('VanaCrossBar.lua','r'))
+local addonVersion=assert(entry:read('*a'):match("addon%.version%s*=%s*'(%d+%.%d+%.%d+)'"))
+entry:close()
+addon={name='VanaCrossBar',version=addonVersion}
 package.loaded.configfiles={
     replace=function(p,v) files[p]=v end,
     replacePair=function(g,gv,j,jv) files[g],files[j]=gv,jv end,
@@ -343,7 +346,7 @@ local version=B.revision
 click('Test');click('Simulate');click()
 eq(B.revision,version)
 click('About')
-assert(seen['VanaCrossBar  3.0.0'])
+assert(seen['VanaCrossBar  '..addonVersion])
 -- The live header must describe the saved setting, even if the session mode
 -- is internally Auto or the editor has a different, unsaved setting.
 cmd({'/vcb','auto','off'})

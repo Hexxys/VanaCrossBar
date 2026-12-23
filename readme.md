@@ -8,6 +8,14 @@ A controller crossbar for Ashita v4 with adaptive action priorities, multi-tap t
 
 VanaCrossBar is an independently maintained continuation of [tCrossBar](https://github.com/ThornyFFXI/tCrossBar), created by **ThornyFFXI**. Thorny developed the original controller interface, macro system and rendering engine. **Hexxys** maintains VanaCrossBar and its extensions. The [previous Hexxys fork](https://github.com/Hexxys/tCrossBar) remains available at v2.23.0.
 
+## What's new in 3.1.0
+
+- **Edit by controller button.** In **My palettes**, switch between Visual and List views. Both follow your button mapping. VanaCrossBar remembers your view per character. The **Test** tab uses the same views for read-only previews.
+- **Move bindings between scopes.** Change **Scope** to move a binding between Palette, Job and Global. Choose **Keep original (copy)** to keep both entries. VanaCrossBar asks before replacing an occupied slot.
+- **See your inputs on the Classic HUD.** Holding LT + Up lights the Up segment on the left D-pad. Face buttons and multi-tap layers work the same way, even on empty slots. Turn off **Components > Controller feedback** to restore the original graphics.
+- **Recognize your controller.** DualSense, Xbox, Switch Pro and Stadia have distinct artwork. For Steam Input with an Xbox mapping, enable **Controller > Use Steam button artwork**.
+- **More room in My palettes.** The editor adapts to your screen and gives controls more space. Use **Create** to confirm a new palette. The Classic HUD also has larger face buttons and a darker DualSense D-pad.
+
 ## What's new in 3.0.0
 
 - **Context-aware palettes.** Switch automatically by avatar, subjob, level, engagement, party size or zone. Pin a palette to keep it active through changes.
