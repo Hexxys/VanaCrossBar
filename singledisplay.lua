@@ -126,7 +126,7 @@ function SingleDisplay:Render(macroState, _, held)
     for _,object in ipairs(self.Layout.FixedObjects) do
         local component = self.Layout.Textures[object.Texture];
         vec_position.x = pos[1] + object.OffsetX;
-        vec_position.y = pos[2] + object.OffsetY;
+        vec_position.y = pos[2] + icons.hudOffsetY(object, self.Layout);
         if not icons.hud(object, component, vec_position, held) then
             sprite:Draw(component.Texture, component.Rect, component.Scale, nil, 0.0, vec_position, d3dwhite);
         end

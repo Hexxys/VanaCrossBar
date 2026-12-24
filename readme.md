@@ -10,6 +10,7 @@ VanaCrossBar is an independently maintained continuation of [tCrossBar](https://
 
 ## What's new in 3.2.0
 
+- **Centered Classic HUD graphics.** The D-pad and face buttons sit halfway between the upper action name and the lower icon on both single and double crossbars.
 - **Cut, copy and paste bindings.** Move or copy a full binding, including adaptive entries and their priority order, then paste it across buttons, trigger layers, palettes or jobs.
 - **Quick unbinding.** Right-click a button in **My palettes** in Visual or List view. Choose **Remove from Palette**, **Remove from Job** or **Remove from Global** to clear the binding shown. The menu shows which scope owns it and what will appear in its place. Save to apply or choose **Discard** to undo pending edits.
 

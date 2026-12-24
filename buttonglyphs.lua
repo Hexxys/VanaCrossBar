@@ -160,6 +160,17 @@ local function faceButton(draw,style,name,x,y,r,pressed)
     end
 end
 
+-- Classic places each controller graphic halfway between the icon frames.
+-- Reserve the upper name line on every bank so empty slots and palette
+-- changes never shift individual graphics. Font metrics are already scaled.
+function icons.hudOffsetY(object,layout)
+    local name=layout.Name
+    if object.ControllerGraphic and gSettings.ShowName and name then
+        return object.OffsetY+((name.font_height or 0)+(name.outline_width or 0))/2
+    end
+    return object.OffsetY
+end
+
 -- Only replace centers explicitly marked by a layout. Use the prepared
 -- sprite dimensions so scaling and dragging match the surrounding slots.
 local faceSlots={'Macro5','Macro6','Macro7','Macro8'}

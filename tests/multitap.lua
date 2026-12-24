@@ -242,23 +242,27 @@ assert(single.LastRenderState == nil);
 local classic = dofile('resources/layouts/classic.lua')
 single.Layout, double.Layout = classic.Single, classic.Double
 local tx = { Rect={right=32,bottom=32}, Scale={x=1.25,y=1.25} }
-local lit, sprites, centers
+local lit, sprites, centers, circles, spriteY
 for _,display in ipairs({single,double}) do
     display.Layout.Textures = { Dpad=tx, Buttons=tx }
-    display.Sprite.Draw = function() sprites=sprites+1 end
+    display.Sprite.Draw = function(_,_,_,_,_,_,pos)
+        sprites=sprites+1
+        spriteY[sprites]=pos.y
+    end
 end
 local ui=package.loaded.imgui
 local draw=setmetatable({}, {__index=function() return noop end})
 function ui.GetBackgroundDrawList() centers=centers+1; return draw end
 function ui.GetColorU32(c) return c end
 function draw:AddCircleFilled(p,r,c)
+    circles[#circles+1]=p
     if c[1]>0.9 then table.insert(lit,p) end
 end
 function draw:AddRectFilled(a,b,c)
     if c[1]>0.9 then table.insert(lit,{(a[1]+b[1])/2,(a[2]+b[2])/2}) end
 end
 local function frame(count,expected)
-    lit,sprites,centers={},0,0
+    lit,sprites,centers,circles,spriteY={},0,0,{},{}
     events.d3d_present()
     assert(centers==count and #lit==expected)
 end
@@ -275,7 +279,36 @@ for k,v in pairs(xbox.Defaults) do gSettings.Controls.xbox[k]=v end
 gSettings.ShowControllerFeedback=true
 gController:ResetTapChains()
 local lt,rt,up,a=32,33,0,12
+-- Xbox draws one D-pad disc followed by the four face buttons per bank.
+local function checkBanks(count,y)
+    assert(#circles==count*5)
+    for bank=0,count-1 do
+        local i=bank*5
+        assert(circles[i+1][2]==y)
+        assert((circles[i+2][2]+circles[i+4][2])/2==y)
+        assert(circles[i+3][2]==y and circles[i+5][2]==y)
+    end
+end
+gSettings.ShowName=false
 frame(4,0)
+checkBanks(2,77)
+gSettings.ShowName=true
+local offsetY=require('buttonglyphs').hudOffsetY
+local scaled={Name={font_height=11,outline_width=2}}
+local graphic={ControllerGraphic=true,OffsetY=57*1.33}
+assert(offsetY(graphic,scaled)==graphic.OffsetY+6.5)
+assert(offsetY({OffsetY=40},scaled)==40)
+frame(4,0)
+checkBanks(2,82.5) -- Halfway between the name bottom (55) and lower frame (110).
+gConfigGUI.ForceDisplay=single
+frame(2,0)
+checkBanks(1,82.5)
+gConfigGUI.ForceDisplay=nil
+gSettings.ShowControllerFeedback=false
+frame(0,0)
+assert(sprites==4)
+for _,y in ipairs(spriteY) do assert(y+20==82.5) end
+gSettings.ShowControllerFeedback=true
 input(lt,true);input(up,true)
 frame(4,1)
 assert(activated=='LT:1' and lit[1][1]==80 and lit[1][2]<77)
@@ -283,6 +316,7 @@ now=now+2
 frame(4,1) -- Holds persist independently of action flash duration.
 input(a,true)
 frame(4,2)
+checkBanks(2,82.5)
 input(up,false)
 frame(4,1)
 assert(lit[1][1]==254 and lit[1][2]>77)
@@ -301,6 +335,7 @@ gSettings.LTRTMode='HalfDouble'
 gSettings.Controls.xbox.Macro1,gSettings.Controls.xbox.Macro3='Dpad_Down','Dpad_Up'
 input(up,true)
 frame(2,1)
+checkBanks(1,82.5)
 assert(activated=='RT:3' and lit[1][1]==468 and lit[1][2]<77)
 gSettings.ShowControllerFeedback=false
 frame(0,0)
