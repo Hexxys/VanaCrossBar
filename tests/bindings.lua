@@ -331,7 +331,7 @@ gui:HandleButton('BindingConfirm',true)
 assert(changes==4 and job.Default['LT:1'] and not globals['LT:1'])
 open(2,'RT:1')
 frame('##Action Type','Command')
-frame('##paletteCommands','/vcb home')
+frame('##Command','Return home')
 frame(nil,'Bind')
 local staged=page.Bindings['RT:1']
 assert(staged.ActionType=='Command' and staged.Macro[1]=='/vcb home' and output==last)
@@ -346,3 +346,234 @@ frame(nil,'Bind')
 local loaded=assert(loadstring(output))()
 assert(loaded.Default['RTLT2:1'].ActionType=='Adaptive' and not loaded.Palettes[1].Bindings['RTLT2:1'])
 print('Live and draft scope moves, copy, inherited scopes, overwrite guards and cancellation passed.')
+
+-- Exercise the entire picker through the editor, serializer and reopen path.
+local emotes=require('vcbemotes')
+assert(#emotes.entries==88 and #emotes.labels==#emotes.entries)
+for _,jobCode in ipairs(require('palettes').jobs) do assert(emotes.index['/jobemote '..jobCode]) end
+for i=1,12 do assert(emotes.index['/sitchair '..i]) end
+for _,name in ipairs({'dance','dance1','dance2','dance3','dance4','nod','yes','upset',
+    'disgusted','goodbye','farewell','point','bell','jump','sit','sitchair','aim'}) do
+    assert(emotes.index['/'..name], name)
+end
+local seenAction,edited,showAll,offerMotion
+function ui.BeginCombo(label,preview)
+    if label=='##Action' then seenAction=preview end
+    return label==combo
+end
+function ui.InputTextMultiline(_,buf)
+    if edited then buf[1],edited=edited,nil;return true end
+end
+function ui.Checkbox(label,value)
+    if label=='Show all' then showAll=true end
+    if label=='Motion only' then offerMotion=value[1] end
+    return label==check
+end
+local function saveEmote()
+    frame(nil,'Bind')
+    assert(not gui:GetActive())
+    return assert(loadstring(output))().Palettes[1].Bindings['LT:7']
+end
+gui:Show(1,7)
+frame('##Action Type','Emote')
+assert(seenAction=='Wave' and not showAll)
+for i,e in ipairs(emotes.entries) do
+    assert(emotes.index[e.command]==i)
+    offerMotion=nil
+    frame('##Action',emotes.labels[i],nil,e.command:upper())
+    assert((offerMotion~=nil)==e.motion and not showAll)
+    if e.command=='/emote' then
+        frame(nil,'Bind')
+        assert(gui:GetActive())
+        edited='/emote waves happily.'
+        frame()
+    end
+    local b=saveEmote()
+    assert(b.ActionType=='Emote' and b.Emote==e.command and b.Label==e.label and not b.Id)
+    assert(b.Macro[1]==(e.command=='/emote' and '/emote waves happily.' or e.command))
+    gui:Show(1,7)
+    frame()
+    assert(seenAction==emotes.labels[i])
+end
+frame('##Action','Wave','Motion only')
+local wave=saveEmote()
+assert(wave.Macro[1]=='/wave motion')
+wave.Label,wave.Image,wave.Macro[2]='Hello','misc/unknown.png','/echo hi'
+assert(gBindings:BindPalette('LT:7',wave))
+gui:Show(1,7)
+frame(nil,nil,'Motion only')
+assert(offerMotion==true)
+wave=saveEmote()
+assert(wave.Label=='Hello' and wave.Image=='misc/unknown.png')
+assert(wave.Macro[1]=='/wave' and wave.Macro[2]=='/echo hi')
+gui:Show(1,7)
+frame('##Action','Job - COR (Corsair)',nil,'corsair')
+assert(saveEmote().Macro[1]=='/jobemote COR')
+-- Controller-only navigation from Ability to Emote, then from Wave to Welcome.
+local function button(key)
+    gui:HandleButton(key,true)
+    gui:HandleButton(key,false)
+end
+gui:Show(1,6)
+button('BindingDown')
+button('BindingNext')
+button('BindingNext')
+button('BindingDown')
+button('BindingNext')
+button('BindingConfirm')
+local welcome=assert(loadstring(output))().Palettes[1].Bindings['LT:6']
+assert(welcome.Emote=='/welcome' and welcome.Macro[1]=='/welcome')
+gui:Show(1,7)
+frame('##Action','Wave')
+edited='/wave <t>\n/echo test'
+frame()
+offerMotion=nil
+frame(nil,nil,'Motion only')
+assert(offerMotion==nil and saveEmote().Macro[1]=='/wave <t>')
+open(1,'LT:1')
+frame('##Action Type','Emote')
+frame('##Action','Dance 2',nil,'/DAnce2')
+frame(nil,'Bind')
+assert(job.Default['LT:1'].ActionType=='Adaptive' and job.Default['LT:1'].Entries[1].Emote=='/dance2')
+print('Emote catalog, search, motion, macro edits, reopening and adaptive palette editing passed.')
+
+-- A single built-in command picker shows the outcome. Only Macro gets free text.
+local shown,macroInput,editorType
+function ui.BeginCombo(label,preview)
+    shown[label]=preview
+    if label=='##Command' then seenAction=preview end
+    if label=='##Action Type' then editorType=preview end
+    return label==combo
+end
+function ui.TextUnformatted(text) shown[text]=true end
+function ui.InputTextMultiline(_,buf)
+    if edited then buf[1],edited=edited,nil;macroInput=buf[1];return true end
+    macroInput=buf[1]
+end
+local function inspect(...)
+    shown,macroInput,seenAction={},nil,nil
+    frame(...)
+    assert(not shown['##paletteCommands'] and not shown['##Action'])
+end
+shown={}
+local function saveCommand()
+    frame(nil,'Bind')
+    assert(not gui:GetActive())
+    local entry=assert(loadstring(output))().Palettes[1].Bindings['LT:5']
+    assert(entry.ActionType=='Command' and not entry.Id and not entry.Emote)
+    return entry
+end
+gui:Show(1,5)
+inspect('##Action Type','Command')
+assert(not macroInput and shown['/attack'] and shown['/attack off'] and not shown['/attack on'])
+assert(seenAction=='Toggle attack' and saveCommand().Macro[1]=='/attack')
+gui:Show(1,5)
+button('BindingDown')
+button('BindingDown')
+button('BindingNext')
+inspect()
+assert(shown['/attack'] and not shown['/attack on'] and not shown['/attack off'])
+assert(seenAction=='Engage only' and saveCommand().Macro[1]=='/attack on')
+gui:Show(1,5)
+frame('##Command','Disengage only')
+assert(saveCommand().Macro[1]=='/attack off')
+gui:Show(1,5)
+frame()
+assert(seenAction=='Disengage only')
+frame('##Command','Toggle attack')
+local attack=saveCommand()
+assert(attack.Macro[1]=='/attack' and attack.Label=='Attack')
+attack.Macro[1],attack.Label,attack.Image='/attack <t>','My attack','misc/unknown.png'
+assert(gBindings:BindPalette('LT:5',attack))
+gSettings.DefaultSelectTarget=true
+gui:Show(1,5)
+frame()
+assert(seenAction=='Toggle attack')
+local old=saveCommand()
+assert(old.Macro[1]=='/attack <t>' and old.Label=='My attack' and old.Image==attack.Image)
+gui:Show(1,4)
+inspect('##Action Type','Command')
+assert(seenAction=='Attack (pick target)' and shown['/attack <st>'])
+frame(nil,'Cancel')
+gui:Show(1,5)
+frame('##Command','Disengage only')
+frame('##Command','Toggle attack')
+assert(saveCommand().Macro[1]=='/attack')
+gui:Show(1,5)
+inspect('##Command','Return home',nil,'/vcb home')
+assert(shown['/vcb home'] and not macroInput)
+assert(saveCommand().Macro[1]=='/vcb home')
+gui:Show(1,5)
+inspect()
+assert(seenAction=='Return home')
+inspect('##Command','Switch to Base',nil,'base')
+assert(shown['/vcb palette change "Base"'])
+assert(saveCommand().Macro[1]=='/vcb palette change "Base"')
+gui:Show(1,5)
+inspect('##Action Type','Macro')
+inspect()
+assert(macroInput=='' and not seenAction and editorType=='Macro')
+frame(nil,'Bind')
+assert(gui:GetActive())
+edited='   '
+frame()
+button('BindingConfirm')
+assert(gui:GetActive())
+edited='/attack'
+frame()
+inspect('##Action Type','Command')
+assert(not macroInput and seenAction=='Switch to Base')
+inspect('##Action Type','Macro')
+assert(macroInput=='/attack')
+local function saveMacro()
+    frame(nil,'Bind')
+    assert(not gui:GetActive())
+    local entry=assert(loadstring(output))().Palettes[1].Bindings['LT:5']
+    assert(entry.ActionType=='Macro' and not entry.Id and not entry.Emote)
+    return entry
+end
+assert(saveMacro().Macro[1]=='/attack')
+gui:Show(1,5)
+inspect()
+assert(editorType=='Macro' and macroInput=='/attack' and not seenAction)
+button('BindingDown');button('BindingDown');button('BindingNext')
+frame()
+assert(editorType=='Spell') -- no hidden action row to get stuck on
+frame(nil,'Cancel')
+local legacy={ActionType='Command',Macro={'/attack on','/echo test'},Label='Custom',Image='misc/unknown.png',CostOverride={12}}
+assert(gBindings:BindPalette('LT:5',legacy))
+gui:Show(1,5)
+inspect()
+assert(editorType=='Macro' and macroInput=='/attack on\n/echo test' and not seenAction)
+frame(nil,'Cancel')
+assert(gBindings:ActiveSlot('LT:5').binding.ActionType=='Command')
+gui:Show(1,5)
+inspect('##Action Type','Command')
+inspect('##Action Type','Macro')
+local custom=saveMacro()
+assert(custom.Macro[1]=='/attack on' and custom.Macro[2]=='/echo test')
+assert(custom.Label==legacy.Label and custom.Image==legacy.Image and custom.CostOverride[1]==12)
+legacy.Macro={'/vcb pin "Missing"'}
+assert(gBindings:BindPalette('LT:5',legacy))
+gui:Show(1,5)
+inspect()
+assert(editorType=='Macro' and macroInput==legacy.Macro[1])
+frame(nil,'Cancel')
+gSettings.DefaultSelectTarget=false
+open(2,'RT:1')
+inspect('##Command','Toggle attack')
+frame(nil,'Bind')
+assert(page.Bindings['RT:1'].ActionType=='Command' and page.Bindings['RT:1'].Macro[1]=='/attack')
+open(2,'RT:1')
+inspect('##Command','Pin Test',nil,'pin')
+assert(shown['/vcb pin "Test"'] and not macroInput)
+frame(nil,'Bind')
+assert(page.Bindings['RT:1'].Macro[1]=='/vcb pin "Test"')
+open(1,'LT:1')
+frame('##Action Type','Macro')
+edited='/attack <t>'
+frame()
+frame(nil,'Bind')
+local raw=job.Default['LT:1'].Entries[1]
+assert(raw.ActionType=='Macro' and raw.Macro[1]=='/attack <t>')
+print('Command preview, palette shortcuts, raw macros and legacy editor compatibility passed.')

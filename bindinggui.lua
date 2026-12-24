@@ -7,6 +7,8 @@ local imgui = require('imgui');
 local Adaptive = require('adaptive');
 local Families = require('spellfamilies');
 local Catalog = require('bindcatalog');
+local Emotes = require('vcbemotes');
+local Commands = require('commandactions');
 local EquipFirst = require('equipfirst');
 local header = { 1.0, 0.75, 0.55, 1.0 };
 local activeHeader = { 0.5, 1.0, 0.5, 1.0 };
@@ -16,6 +18,9 @@ local draftEdit,slot
 local wsmap = require('resources.wsmap');
 local Setup = {};
 local Update = {};
+local ActionTypes = T{ 'Ability', 'Command', 'Emote', 'Empty', 'Item', 'Macro', 'Spell', 'Trust', 'Weaponskill' };
+local TypeIndex = {};
+for i,kind in ipairs(ActionTypes) do TypeIndex[kind] = i; end
 
 
 local function CheckBox(display, field)
@@ -39,23 +44,28 @@ local function ComboBox(displayName, varName, color)
 
     if (color == nil) then color = header; end
     imgui.TextColored(color, displayName);
+    local commandPicker = varName == 'Action' and state.Indices.Type == TypeIndex.Command;
+    if commandPicker then imgui.SetNextItemWidth(-1); end
     local text = state.Combos[varName][state.Indices[varName]];
     if (text == nil) then text = 'N/A'; end
     if (imgui.BeginCombo(string.format('##%s', displayName), text, ImGuiComboFlags_None)) then
         local entries = state.Combos[varName];
         local matches;
-        if varName == 'Action' then
+        if varName == 'Action' and state.Search then
             imgui.SetNextItemWidth(-1);
-            imgui.InputTextWithHint('##FilterAction', 'Filter by name or ID', state.Search, 96, 0);
+            local kind = state.Combos.Type[state.Indices.Type];
+            local byName = commandPicker or kind == 'Emote';
+            local hint = byName and 'Name or /command' or 'Filter by name or ID';
+            imgui.InputTextWithHint('##FilterAction', hint, state.Search, 96, 0);
             local query = state.Search[1]:lower();
             if query ~= '' then
                 if state.LastQuery ~= query then
                     state.LastQuery = query;
                     state.Matches = {};
-                    local kind = state.Combos.Type[state.Indices.Type];
-                    local id = tonumber(query);
+                    local id = not byName and tonumber(query);
                     for i,label in ipairs(entries) do
-                        if label:lower():find(query, 1, true)
+                        local search = byName and state.ActionResources[i].search or label:lower();
+                        if search:find(query, 1, true)
                             or (id and Catalog.Id(kind, state.ActionResources[i]) == id) then
                             state.Matches[#state.Matches + 1] = i;
                         end
@@ -64,9 +74,15 @@ local function ComboBox(displayName, varName, color)
                 matches = state.Matches;
             end
         end
+        local group;
         local count = matches and #matches or #entries;
         for row = 1,count do
             local index = matches and matches[row] or row;
+            if commandPicker and group ~= state.ActionResources[index].group then
+                if group then imgui.Separator(); end
+                group = state.ActionResources[index].group;
+                imgui.TextColored(header, group);
+            end
             local isSelected = index == state.Indices[varName];
             if imgui.Selectable(entries[index], isSelected) and not isSelected then
                 state.Indices[varName] = index;
@@ -75,7 +91,7 @@ local function ComboBox(displayName, varName, color)
         end
         if count == 0 then imgui.Text('No matches'); end
         imgui.EndCombo();
-    elseif varName == 'Action' then
+    elseif varName == 'Action' and state.Search then
         state.Search[1] = '';
     end
 end
@@ -118,12 +134,64 @@ local function UpdateMacroImage()
     end
 end
 
-Setup.Command = function(skipUpdate)
-    state.Combos.Action = T{};
-    state.Indices.Action = 0;
+Setup.Macro = function(skipUpdate)
+    state.Combos.Action, state.ActionResources, state.Indices.Action = {}, {}, 0;
+    state.Search = nil;
+    state.SelectedIndex = math.min(state.SelectedIndex, 2);
     if not skipUpdate then
-        Update.Command();
+        state.MacroText, state.MacroLabel = { '' }, { '' };
+        state.MacroImage, state.CostOverride = { 'misc/command.png' }, { '' };
+        UpdateMacroImage();
     end
+end
+
+Setup.Command = function(skipUpdate, binding)
+    local pages = draftEdit and draftEdit.pages or select(3, gBindings:Current()).Palettes;
+    state.ActionResources, state.Combos.Action, state.Indices.Action =
+        Commands.options(pages, binding, gSettings.DefaultSelectTarget);
+    if not state.Indices.Action then
+        state.Indices.Type = TypeIndex.Macro;
+        Setup.Macro(true);
+        return;
+    end
+    state.Search, state.LastQuery, state.Matches = { '' }, nil, nil;
+    if not skipUpdate then
+        state.MacroImage = { 'misc/command.png' };
+        state.CostOverride = { '' };
+        UpdateMacroImage();
+        Update.Action();
+    end
+end
+
+local function CommandPreview()
+    local action = state.ActionResources[state.Indices.Action];
+    imgui.Separator();
+    if action.toggle or action.engageOnly then
+        imgui.TextColored(header, 'Idle with a target');
+        imgui.TextUnformatted(Commands.engage);
+        imgui.TextColored(header, 'In combat');
+        if action.toggle then
+            imgui.TextUnformatted(Commands.disengage);
+            imgui.TextDisabled('No target needed to disengage.');
+        else
+            imgui.TextDisabled('No action. Stay engaged.');
+        end
+    else
+        imgui.TextColored(header, 'On press');
+        imgui.PushTextWrapPos(0);
+        imgui.TextUnformatted(action.macro);
+        imgui.PopTextWrapPos();
+        if action.help then imgui.TextWrapped(action.help); end
+    end
+    imgui.Separator();
+    imgui.TextDisabled('For custom lines, choose Macro.');
+end
+
+Setup.Emote = function(skipUpdate, binding)
+    state.ActionResources, state.Combos.Action = Emotes.entries, Emotes.labels;
+    state.Indices.Action = Emotes.index[binding and binding.Emote or '/wave'] or 0;
+    state.Search, state.LastQuery, state.Matches = { '' }, nil, nil;
+    if not skipUpdate then Update.Action(); end
 end
 
 Setup.Empty = function()
@@ -146,11 +214,29 @@ local function RefreshActions(kind)
 end
 
 Update.Type = function(kind)
+    -- Keep independent drafts for the two editors until this binding closes.
+    local previous = state.EditorKind;
+    if previous == 'Macro' or previous == 'Command' then
+        state.Drafts = state.Drafts or {};
+        state.Drafts[previous] = {
+            text=state.MacroText, label=state.MacroLabel, image=state.MacroImage, cost=state.CostOverride,
+            actions=state.ActionResources, names=state.Combos.Action, index=state.Indices.Action,
+        };
+    end
+    state.EditorKind = kind;
     state.Fresh = false;
     state.EquipFirst = false;
     state.ShowAll = false;
     state.Scanning = false;
-    if Setup[kind] then
+    local draft = state.Drafts and state.Drafts[kind];
+    if draft then
+        state.MacroText, state.MacroLabel = draft.text, draft.label;
+        state.MacroImage, state.CostOverride = draft.image, draft.cost;
+        state.ActionResources, state.Combos.Action, state.Indices.Action = draft.actions, draft.names, draft.index;
+        state.Search, state.LastQuery, state.Matches = { '' }, nil, nil;
+        if kind == 'Macro' then state.SelectedIndex = math.min(state.SelectedIndex, 2); end
+        UpdateMacroImage();
+    elseif Setup[kind] then
         Setup[kind]();
     else
         LoadActions(kind);
@@ -190,15 +276,36 @@ Update.Ability = function(index)
 end
 
 Update.Command = function(index)
-    if (gSettings.DefaultSelectTarget) then
-        state.MacroText = { '/attack <st>' };
-    else
-        state.MacroText = { '/attack <t>' };
-    end
-    state.MacroLabel = { 'Attack' };
+    local action = state.ActionResources[index];
+    state.MacroText, state.MacroLabel = { action.macro }, { action.label };
+end
+
+Update.Emote = function(index)
+    local emote = state.ActionResources[index];
+    state.MacroText = { emote.command == '/emote' and '/emote ' or emote.command };
+    state.MacroLabel = { emote.label };
     state.MacroImage = { 'misc/command.png' };
-    state.CostOverride = { '' };
+    state.CostOverride = nil;
     UpdateMacroImage();
+end
+
+local function EmoteOptions()
+    local emote = state.ActionResources[state.Indices.Action];
+    if not emote then return; end
+    if emote.command == '/emote' then
+        imgui.TextWrapped('Add your text after /emote.');
+    elseif emote.hint then
+        imgui.ShowHelp(emote.hint);
+    elseif emote.motion then
+        -- Only toggle an unambiguous first line. Leave custom commands and targets intact.
+        local first, rest = state.MacroText[1]:match('^([^\r\n]*)(.*)$');
+        local motion = first == emote.command .. ' motion';
+        if not motion and first ~= emote.command then return; end
+        if imgui.Checkbox('Motion only', { motion }) then
+            state.MacroText[1] = emote.command .. (motion and '' or ' motion') .. rest;
+        end
+        imgui.ShowHelp('Play the animation without the usual emote message.');
+    end
 end
 
 Update.Empty = function(index)
@@ -274,6 +381,13 @@ end
 
 local function GetBindResource()
     local type = state.Combos.Type[state.Indices.Type];
+    if type == 'Macro' then return state.MacroText[1]:find('%S') and true or nil; end
+    if type == 'Emote' then
+        local macro = state.MacroText[1];
+        local first = macro:match('^[^\r\n]*');
+        if not macro:find('%S') or first:lower():match('^%s*/emote%s*$') then return nil; end
+        return state.ActionResources[state.Indices.Action];
+    end
     if T{'Ability', 'Item', 'Spell', 'Trust', 'Weaponskill'}:contains(type) then
         local res = state.ActionResources[state.Indices.Action];
         return res;
@@ -290,6 +404,7 @@ local function ReadEntry()
     if T{'Ability', 'Item', 'Spell', 'Trust', 'Weaponskill'}:contains(binding.ActionType) then
         binding.Id = Catalog.Id(binding.ActionType, bindResource);
     end
+    if binding.ActionType == 'Emote' then binding.Emote = bindResource.command; end
     if binding.ActionType == 'Item' and state.EquipFirst and EquipFirst.Supports(bindResource) then
         binding.EquipFirst = true;
     end
@@ -461,7 +576,7 @@ function exposed:HandleButton(button, pressed)
             end
 
             if (button == 'BindingDown') then
-                if (state.SelectedIndex < 3) then
+                if state.SelectedIndex < (state.EditorKind == 'Macro' and 2 or 3) then
                     state.SelectedIndex = state.SelectedIndex + 1;
                 end
             end
@@ -521,7 +636,7 @@ local function OpenEntry(macroState, macroButton, hotkey, binding, stack, scope)
             ActionResources = T{},
             Combos = {
                 ['Scope'] = T{ 'Global', 'Job', 'Palette' },
-                ['Type'] = T{ 'Ability', 'Command', 'Empty', 'Item', 'Spell', 'Trust', 'Weaponskill' },
+                ['Type'] = ActionTypes,
                 ['Action'] = T{ },
             },
             Components = {
@@ -545,7 +660,8 @@ local function OpenEntry(macroState, macroButton, hotkey, binding, stack, scope)
             MacroLabel = { '' },
         };
         if stack then
-            state.Stack, state.Indices.Scope, state.Indices.Type = stack, scope, 3;
+            state.Stack, state.Indices.Scope = stack, scope;
+            state.Indices.Type = TypeIndex.Empty;
             state.Fallback = Adaptive.Defaults();
             Update.Type('Empty');
         else
@@ -566,7 +682,7 @@ local function OpenEntry(macroState, macroButton, hotkey, binding, stack, scope)
         ActionResources = T{},
         Combos = {
             ['Scope'] = T{ 'Global', 'Job', 'Palette' },
-            ['Type'] = T{ 'Ability', 'Command', 'Empty', 'Item', 'Spell', 'Trust', 'Weaponskill' },
+            ['Type'] = ActionTypes,
             ['Action'] = T{ },
         },
         Components = {
@@ -594,18 +710,15 @@ local function OpenEntry(macroState, macroButton, hotkey, binding, stack, scope)
     };
     UpdateMacroImage();
 
-    for index,entry in ipairs(state.Combos.Type) do
-        if (entry == binding.ActionType) then
-            state.Indices.Type = index;
-            if Setup[entry] then
-                Setup[entry](true);
-            else
-                LoadActions(entry, binding.Id);
-            end
-            break;
-        end
+    local kind = binding.ActionType;
+    state.Indices.Type = TypeIndex[kind];
+    if Setup[kind] then
+        Setup[kind](true, binding);
+    elseif state.Indices.Type then
+        LoadActions(kind, binding.Id);
     end
 
+    if binding.ActionType == 'Emote' then state.CostOverride = nil; end
     if (type(binding.CostOverride) == 'table') then
         local output = '';
         for _,item in ipairs(binding.CostOverride) do
@@ -627,6 +740,7 @@ local function OpenEntry(macroState, macroButton, hotkey, binding, stack, scope)
         end
         state.MacroText = { output };
     end
+    state.EditorKind = state.Combos.Type[state.Indices.Type];
 end
 
 local function SelectEntry(stack, index)
@@ -713,7 +827,7 @@ local fields = {
     Ability={Unknown=true,Cost=true,Recast=true},
     Weaponskill={Unknown=true,Cost=true},
     Trust={Unknown=true,Cost=true,Recast=true},
-    Command={Cost=true},
+    Command={Cost=true}, Macro={Cost=true},
 };
 local function PriorityPanel(stack)
     imgui.BeginChild('##priorities', { 302, 505 }, ImGuiChildFlags_Borders);
@@ -818,7 +932,8 @@ local function PriorityPanel(stack)
             state.Fallback[key] = not state.Fallback[key];
         end
     end
-    if kind == 'Command' then imgui.TextWrapped('Commands match any job. Place a general fallback last.'); end
+    if kind == 'Command' or kind == 'Macro' then imgui.TextWrapped('Commands and macros match any job. Place a general fallback last.'); end
+    if kind == 'Emote' then imgui.TextWrapped('Emotes match any job. Unlocks are not checked.'); end
     imgui.EndChild();
 end
 
@@ -864,12 +979,16 @@ function exposed:Render()
                     imgui.ShowHelp(scopeHelp[state.Indices.Scope]..' Changing scope moves the binding unless you keep the original.')
                     ComboBox('Action Type', 'Type', state.SelectedIndex == 2 and activeHeader or header);
                     local kind = state.Combos.Type[state.Indices.Type];
-                    if (#state.Combos.Action > 0) then
+                    if kind == 'Command' then
+                        ComboBox('Command', 'Action', state.SelectedIndex == 3 and activeHeader or header);
+                        CommandPreview();
+                    elseif #state.Combos.Action > 0 then
                         ComboBox('Action', 'Action', state.SelectedIndex == 3 and activeHeader or header);
-                    else
+                    elseif kind ~= 'Macro' then
                         imgui.TextColored(state.SelectedIndex == 3 and activeHeader or header, 'Action');
                         imgui.Text('N/A');
                     end
+                    if kind == 'Emote' then EmoteOptions(); end
                     if not Setup[kind] then
                         if imgui.Checkbox('Show all', { state.ShowAll == true }) then
                             state.ShowAll = not state.ShowAll;
@@ -892,29 +1011,26 @@ function exposed:Render()
                         end
                         imgui.ShowHelp('Equip a ready copy first, then press again after the equip delay to run the macro. For charged items, Cost shows the selected copy\'s remaining charges.');
                     end
-                    if kind=='Command' and imgui.BeginCombo('##paletteCommands','Palette shortcut...') then
-                        local shortcuts={'home','pin','unpin','auto on','auto off','palette next','palette previous','palette last','why'}
-                        local pages=draftEdit and draftEdit.pages or select(3,gBindings:Current()).Palettes
-                        for _,page in ipairs(pages) do
-                            table.insert(shortcuts,'palette change "'..page.Name..'"')
-                            table.insert(shortcuts,'pin "'..page.Name..'"')
+                    if kind ~= 'Command' then
+                        imgui.TextColored(header, 'Macro');
+                        if kind == 'Macro' then
+                            imgui.TextDisabled('One command per line.');
+                            imgui.ShowHelp('Runs your lines in order. No attack toggle or targeting changes. Standard macro waits still work.');
                         end
-                        for _,cmd in ipairs(shortcuts) do
-                            if imgui.Selectable('/vcb '..cmd,false) then
-                                state.MacroText,state.MacroLabel,state.Fresh={'/vcb '..cmd},{cmd},false
+                        if state.MacroText then
+                            local size = kind == 'Macro' and { -1, 152 } or { 237, 116 };
+                            if imgui.InputTextMultiline('##MacroText', state.MacroText, 4096, size) then
+                                state.Fresh = false;
                             end
+                        else
+                            imgui.Text('N/A');
                         end
-                        imgui.EndCombo()
-                    end
-                    imgui.TextColored(header, 'Macro');
-                    if (state.MacroText ~= nil) then
-                        if imgui.InputTextMultiline('##MacroText', state.MacroText, 4096, { 237, 116 }) then state.Fresh = false; end
-                    else
-                        imgui.Text('N/A');
                     end
                     imgui.TextColored(header, 'Label');
                     if (state.MacroLabel ~= nil) then
-                        if imgui.InputText('##MacroLabel', state.MacroLabel, 32) then state.Fresh = false; end
+                        if imgui.InputText('##MacroLabel', state.MacroLabel, 32) then
+                            state.Fresh = false;
+                        end
                     else
                         imgui.Text('N/A');
                     end
@@ -1020,14 +1136,14 @@ function exposed:Render()
                 state.IsOpen[1] = false;
             end
             local bindResource = GetBindResource();
-            if (bindResource ~= nil) then
+            if bindResource ~= nil or state.EditorKind == 'Macro' then
                 imgui.SameLine();
                 if stack then
                     imgui.SetCursorPosX(imgui.GetCursorPosX() + math.max(0, imgui.GetContentRegionAvail() - 60));
                 else
                     imgui.SetCursorPos({ 202, imgui.GetCursorPosY() });
                 end
-                imgui.BeginDisabled(Slot.occupied(slot,state.Indices.Scope)~=nil and slot.confirmed~=state.Indices.Scope)
+                imgui.BeginDisabled(not bindResource or (Slot.occupied(slot,state.Indices.Scope)~=nil and slot.confirmed~=state.Indices.Scope))
                 if imgui.Button('Bind', { 60, 0 }) then
                     if (AttemptBind()) then
                         state = { IsOpen = { false } };

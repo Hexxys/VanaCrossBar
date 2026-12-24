@@ -156,6 +156,88 @@ tp=0;check('/echo fallback',true);press('/echo fallback')
 known[513]=false;known[9]=false;tp=1000;check('/echo fallback')
 cap=0;check('Unavailable',false);press(nil)
 bind(cmd);check('/echo fallback',true);press('/echo fallback')
+local attack=action('Command',nil,'Attack')
+local status,target,server,login,index=0,12,100,2,1
+game.GetEntity=me
+function game:GetMemberServerId(slot) assert(slot==0);return 100 end
+function game:GetMemberTargetIndex(slot) assert(slot==0);return index end
+function game:GetServerId(i) assert(i==1);return server end
+function game:GetStatus(i) assert(i==1);return status end
+function game:GetTargetIndex(slot) assert(slot==0);return target end
+local subtarget=0
+function game:GetIsSubTargetActive() return subtarget end
+function game:GetLoginStatus() return login end
+for _,line in ipairs({'/attack','/attack <t>'}) do
+    attack.Macro={line}
+    bind(attack);check('Attack',true)
+    press('/attack')
+    press('/attack') -- first engage failed
+    subtarget=1;press(nil)
+    subtarget=0
+    status=1
+    press('/attack off')
+    target=0
+    press('/attack off') -- disengage without a selected target
+    status=0
+    press(nil)
+    target=12
+    press('/attack')
+    assert(attack.Macro[1]==line)
+end
+cap=75
+bind(stack(ja,attack));check('Attack',true)
+status=1;press('/attack off') -- changed since last render
+status=0;press('/attack')
+bind(attack)
+status=33;press(nil)
+status=2;press(nil)
+status=nil;press(nil)
+status=1;zoning=1;press(nil)
+zoning=0;server=101;press(nil)
+server=100;index=0;press(nil)
+index=1;login=0;press(nil)
+login=2
+-- The stored Engage only key stays compatible, but never becomes a name search.
+attack.Macro={'/attack on'}
+bind(attack);press(nil) -- already fighting
+status=0;press('/attack')
+subtarget=true;press(nil)
+subtarget=false;target=0;press(nil)
+target=12;bind(stack(ja,attack));press('/attack')
+status=1;press(nil)
+assert(attack.Macro[1]=='/attack on')
+for _,line in ipairs({'/attack off','/attack <st>','/echo test'}) do
+    attack.Macro={line}
+    bind(attack);press(line)
+end
+attack.Macro={'/attack','/echo test'}
+bind(attack)
+local before=#actions
+double:Activate()
+assert(#actions==before+2 and actions[before+1]=='/attack' and actions[before+2]=='/echo test')
+attack.Macro={'/attack on','/echo test'}
+bind(attack)
+before=#actions
+double:Activate()
+assert(#actions==before+2 and actions[before+1]=='/attack on' and actions[before+2]=='/echo test')
+local raw=action('Macro',nil,'Raw')
+for _,line in ipairs({'/attack','/attack <t>','/attack on','/echo hi'}) do
+    raw.Macro={line}
+    bind(raw);check('Raw',true);press(line)
+    bind(stack(ja,raw));check('Raw',true);press(line)
+end
+raw.Macro={'/attack','/echo test'}
+bind(raw)
+before=#actions
+double:Activate()
+assert(#actions==before+2 and actions[before+1]=='/attack' and actions[before+2]=='/echo test')
+print('Live attack state, legacy bindings, adaptive changes and custom command isolation passed.')
+local wave=action('Emote',nil,'Wave')
+wave.Emote='/wave'
+wave.Macro={'/wave motion'}
+bind(wave);check('Wave',true);press('/wave motion')
+cap=75
+bind(stack(ja,wave));check('Wave',true);press('/wave motion')
 bind(nil);double:RenderIcon(sprite);press(nil)
 single:Destroy();double:Destroy()
 print('Adaptive levels, costs, recasts, subjobs, inventory, buffs, actions and cross-display activation passed.')

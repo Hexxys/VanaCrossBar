@@ -4,9 +4,12 @@ local ffi      = require('ffi');
 local gdi      = require('gdifonts.include');
 local Adaptive = require('adaptive');
 local EquipFirst = require('equipfirst');
+local Commands = require('commandactions');
 local updaters = {
     ['Ability']     = require('updaters.ability'),
     ['Command']     = require('updaters.command'),
+    ['Macro']       = require('updaters.command'),
+    ['Emote']       = require('updaters.command'),
     ['Empty']       = require('updaters.empty'),
     ['Item']        = require('updaters.item'),
     ['Spell']       = require('updaters.spell'),
@@ -81,7 +84,9 @@ function Element:Activate()
     if selected then
         self.Activation = os.clock();
         local macroContainer = T{};
-        for _,entry in ipairs(EquipFirst.Macro(selected)) do
+        local lines = EquipFirst.Macro(selected);
+        if selected.ActionType == 'Command' then lines = Commands.macro(lines); end
+        for _,entry in ipairs(lines) do
             macroContainer:append(entry);
         end
         if #macroContainer > 0 then
