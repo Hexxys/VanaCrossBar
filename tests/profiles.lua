@@ -161,7 +161,7 @@ assert(B:Draft('SMN').Switching.Rules[1].Target=='Ifrit')
 assert(exists(source.path..'\\bindings\\SMN.lua'))
 -- Exercise the same folder navigation, cancellation and confirmation used in game.
 local ui=setmetatable({},{__index=function() return noop end})
-local hit,typed,seen,refreshed
+local hit,typed,seen,refreshed,copyMode
 function ui.GetContentRegionAvail() return 490,400 end
 function ui.InputTextWithHint(_,_,buffer)
     if typed then buffer[1]=typed;typed=nil end
@@ -178,7 +178,7 @@ package.loaded['state.player']={GetLoggedIn=function() return true end}
 local gui=require('profilegui')
 local function click(label,dirty)
     hit,seen=label,{}
-    gui.render(dirty,function() refreshed=true end)
+    gui.render(dirty,function() refreshed=true end,copyMode)
     assert(not hit,'Missing button '..tostring(label))
 end
 click(nil,true)
@@ -207,6 +207,84 @@ M.install(preview)
 assert(B:Current()=='WHM' and not B:ActiveSlot('RT:4').binding)
 assert(exists(other.path..'\\bindings\\WHM.lua'))
 print('Profile browser, cancel, confirmation and missing current job passed.')
+-- Direct character copy uses saved data only, never the source character's Lua.
+local parse=require('profiledata')
+local sample=[[require('common');
+local settings = T{ };
+settings["Controls"] = T{ };
+settings["Controls"]["xbox"] = T{ };
+settings["Controls"]["xbox"]["Macro1"] = "Dpad_Up";
+settings["Scale"] = 1.33000004;
+settings["Flag"] = false;
+return settings;
+]]
+local decoded=parse(sample)
+assert(decoded.Controls.xbox.Macro1=='Dpad_Up' and decoded.Flag==false and decoded.Scale==1.33000004)
+local escaped='/echo "Hello", [test] \\server\\file\nsecond line\t\026'
+assert(parse('return T{'..string.format('%q',escaped)..'};')[1]==escaped)
+rejected(parse,"return T{Macro = run()}")
+rejected(parse,"return T{1}; sideEffect()")
+rejected(parse,"return T{[1]=true,[1]=false}")
+local duplicate=login('Source',500,1,5)
+local sourceText=fs.read(source.path..'\\settings.lua',65536)
+local sourceJob=fs.read(source.path..'\\bindings\\WAR.lua',65536)
+local destination=login('Destination',400,3,9)
+local list=M.characters(destination)
+assert(#list==4)
+local matches={}
+for _,c in ipairs(list) do
+    assert(c.folder~=destination.folder)
+    if c.name=='Source' then table.insert(matches,c.id) end
+end
+assert(matches[1]=='500' and matches[2]=='100')
+rejected(M.reviewCharacter,destination,destination.folder)
+rejected(M.reviewCharacter,destination,'..\\Source_100')
+local function rewrite(path,text)
+    local f=assert(io.open(path,'wb'))
+    assert(f:write(text));assert(f:close())
+end
+local older=values(5)
+older.Version=2.09
+older.MaxTapLayers=nil
+older.EnableDoubleTap=false
+older.DpadOffsetX=nil
+rewrite(duplicate.path..'\\settings.lua','return '..literal(older))
+local previous=M.reviewCharacter(destination,duplicate.folder)
+assert(previous.data.settings.DpadOffsetX==0 and previous.data.settings.MaxTapLayers==1)
+assert(previous.data.settings.Version==2.21)
+rewrite(duplicate.path..'\\bindings\\WAR.lua','return T{}; executed=true')
+rejected(M.reviewCharacter,destination,duplicate.folder)
+assert(not executed)
+local pending=M.reviewCharacter(destination,source.folder)
+assert(B:BindPalette('RT:8',cmd))
+rejected(M.install,pending)
+assert(gSettings.DpadOffsetX==9)
+failReload=true
+assert(rejected(M.install,M.reviewCharacter(M.target(),source.folder)):find('rolled back',1,true))
+assert(gSettings.DpadOffsetX==9 and B:ActiveSlot('RT:8').binding)
+refreshed=false
+copyMode=true
+click(nil,true)
+assert(not seen['Refresh characters'])
+click('Refresh characters')
+local row=string.format('%-16s %-12s %d','Source','100',2)
+click(row)
+click()
+assert(seen['Copy from    Source  (ID 100)'] and seen['Copy to      Destination  (ID 400)'])
+assert(seen['Jobs that will be cleared    WHM'] and not refreshed)
+click('Cancel')
+assert(gSettings.DpadOffsetX==9 and not refreshed)
+click(row)
+click('Copy and replace all settings')
+assert(refreshed and seen.Done and gSettings.DpadOffsetX==-3)
+assert(B:Current()=='WHM' and not B:ActiveSlot('RT:8').binding)
+assert(B:Draft('SMN').Switching.Rules[1].Target=='Ifrit')
+assert(B:Draft('WAR').Palettes[1].Bindings['RT:8'].Entries[1].EquipFirst)
+assert(B:ActiveSlot('LT:1').binding.Macro[1]==cmd.Macro[1])
+assert(fs.read(source.path..'\\settings.lua',65536)==sourceText)
+assert(fs.read(source.path..'\\bindings\\WAR.lua',65536)==sourceJob)
+assert(not exists(base..'\\exports'))
+print('Copy between characters, duplicate names, data-only parsing and rollback passed.')
 local function cleanup(p)
     assert(p:sub(1,#root)==root)
     for _,e in ipairs(fs.list(p)) do

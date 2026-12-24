@@ -10,6 +10,7 @@ VanaCrossBar is an independently maintained continuation of [tCrossBar](https://
 
 ## What's new in 3.3.0
 
+- **Copy settings between characters.** Log into the destination character and open **Copy settings** with `/vcb copy`. Choose a saved character by name and ID, preview the changes, then confirm. No export file is needed.
 - **Import / Export.** Open `/vcb profiles` to save a character's complete VanaCrossBar profile to a folder you choose. Preview the jobs, palettes and binding count before replacing another character's settings. VanaCrossBar keeps a recovery copy of the original folder.
 
 ## What's new in 3.2.0
@@ -46,6 +47,12 @@ VanaCrossBar is an independently maintained continuation of [tCrossBar](https://
 On first load, VanaCrossBar copies `config/addons/tCrossBar` to `config/addons/VanaCrossBar` only if the destination folder is absent. This includes all character folders, bindings and custom resources under that settings tree. Files customized directly inside the installed addon folder are outside the import.
 
 To roll back, unload VanaCrossBar and restore your old startup command. The original tCrossBar settings stay intact. Later edits to the two configurations are independent.
+
+## Copy settings on the same PC
+
+Log into the **destination** character, then open **Copy settings** in `/vcb` or use `/vcb copy`. Select the source character by name and ID. The list shows saved VanaCrossBar profiles from this installation and excludes your current character. Check the source, destination and any jobs that will be cleared before choosing **Copy and replace all settings**.
+
+This is a one-time copy of the last saved settings, button mappings, HUD layout, global bindings and every saved job, including palettes and switching rules. The source stays unchanged. The same backup and rollback steps described below apply. To move a profile to another PC, use **Import / Export**.
 
 ## Transfer a character profile
 

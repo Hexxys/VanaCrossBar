@@ -190,17 +190,96 @@ function M.export(target,folder)
     return path,info
 end
 
-function M.review(target,path)
-    checkTarget(target)
-    assert(path:lower():match('%.vcb%.json$'),'Select a .vcb.json file.')
-    local data=json.decode(fs.read(path,limit))
+local function preview(target,data)
     local info=validate(data)
-    info.target,info.data,info.path,info.cleared=target,data,path,{}
+    info.target,info.data,info.cleared=target,data,{}
     for _,abbr in ipairs(P.jobs) do
         if not data.jobs[abbr] and ashita.fs.exists(target.path..'\\bindings\\'..abbr..'.lua') then
             table.insert(info.cleared,abbr)
         end
     end
+    return info
+end
+
+function M.review(target,path)
+    checkTarget(target)
+    assert(path:lower():match('%.vcb%.json$'),'Select a .vcb.json file.')
+    local info=preview(target,json.decode(fs.read(path,limit)))
+    info.path=path
+    return info
+end
+
+-- Enumerate only complete character folders. Keep the name and server ID
+-- together because remaking a character leaves its old profile on disk.
+local function inventory(path)
+    local settingsFile,dir
+    for _,entry in ipairs(fs.list(path)) do
+        local name=entry.name:lower()
+        if name=='settings.lua' then settingsFile=not entry.dir and not entry.link
+        elseif name=='bindings' then dir=entry.dir and not entry.link end
+    end
+    if not settingsFile or not dir then return end
+    local jobs,globals={}
+    for _,entry in ipairs(fs.list(path..'\\bindings')) do
+        local name=entry.name:lower()
+        if managed['bindings\\'..name] then
+            assert(not entry.dir and not entry.link,'Invalid binding file: '..name)
+            if name=='globals.lua' then globals=true
+            else jobs[#jobs+1]=name:sub(1,3):upper() end
+        end
+    end
+    if globals and #jobs>0 then table.sort(jobs);return jobs end
+end
+
+function M.characters(target)
+    checkTarget(target)
+    local list={}
+    for _,entry in ipairs(fs.list(M.root())) do
+        local name,id=entry.name:match('^(%a+)_(%d+)$')
+        if entry.dir and not entry.link and name and tonumber(id)>0 and tonumber(id)~=target.id then
+            local ok,jobs=pcall(inventory,M.root()..'\\'..entry.name)
+            if ok and jobs then
+                list[#list+1]={folder=entry.name,name=name,id=id,jobs=jobs}
+            end
+        end
+    end
+    table.sort(list,function(a,b)
+        if a.name==b.name then return tonumber(a.id)>tonumber(b.id) end
+        return a.name<b.name
+    end)
+    return list
+end
+
+function M.reviewCharacter(target,folder)
+    -- Resolve a fresh, enumerated folder rather than accepting a path from the UI.
+    local source
+    for _,candidate in ipairs(M.characters(target)) do
+        if candidate.folder==folder then source=candidate;break end
+    end
+    assert(source,'Source unavailable. Refresh the character list.')
+    local parse=require('profiledata')
+    local remaining=limit
+    local function read(file)
+        local bytes=fs.read(M.root()..'\\'..source.folder..'\\'..file,remaining)
+        remaining=remaining-#bytes
+        local ok,data=pcall(parse,bytes)
+        assert(ok,'Cannot read '..file..'. Only saved settings and binding data are supported.')
+        return data
+    end
+    local s=read('settings.lua')
+    assert(number(s.Version,2,2.21),'Unsupported character settings. Load the source character first.')
+    for key,default in pairs(gInitializer.SettingsDefaults) do
+        if s[key]==nil then s[key]=P.copy(default) end
+    end
+    require('settingsschema')(s,gInitializer.SettingsDefaults)
+    local data={format='VanaCrossBar',version=1,settings=s,globals=read('bindings\\globals.lua'),jobs={}}
+    for _,abbr in ipairs(source.jobs) do
+        local job=read('bindings\\'..abbr..'.lua')
+        if not job.Switching then P.init(job) end
+        data.jobs[abbr]=job
+    end
+    local info=preview(target,data)
+    info.source=source
     return info
 end
 
