@@ -8,6 +8,7 @@ local Adaptive = require('adaptive');
 local Families = require('spellfamilies');
 local Catalog = require('bindcatalog');
 local Emotes = require('vcbemotes');
+local commandActions = require('commandactions').presets;
 local EquipFirst = require('equipfirst');
 local header = { 1.0, 0.75, 0.55, 1.0 };
 local activeHeader = { 0.5, 1.0, 0.5, 1.0 };
@@ -123,14 +124,6 @@ local function UpdateMacroImage()
         state.Texture = tx.Texture;
     end
 end
-
--- Presets only fill the editor. FFXI handles engagement when the button is pressed.
-local commandActions = {
-    { name='Toggle attack', macro='/attack', label='Attack', legacy='/attack <t>' },
-    { name='Engage only', macro='/attack on', label='Engage' },
-    { name='Disengage only', macro='/attack off', label='Disengage' },
-    { name='Attack (pick target)', macro='/attack <st>', label='Attack' },
-};
 
 local function SyncCommand()
     local macro = state.MacroText[1];
@@ -942,7 +935,7 @@ function exposed:Render()
                         imgui.Text('N/A');
                     end
                     if kind == 'Command' then
-                        imgui.ShowHelp('Toggle attack engages your selected enemy or disengages if already fighting. Pick target opens the targeting cursor. Edit Macro to enter any command.');
+                        imgui.ShowHelp('Toggle attack checks your combat state and sends /attack on or /attack off. It applies only to a single /attack or /attack <t> line. Pick target opens the targeting cursor.');
                     end
                     if kind == 'Emote' then EmoteOptions(); end
                     if not Setup[kind] then

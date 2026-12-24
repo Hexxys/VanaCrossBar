@@ -157,8 +157,52 @@ known[513]=false;known[9]=false;tp=1000;check('/echo fallback')
 cap=0;check('Unavailable',false);press(nil)
 bind(cmd);check('/echo fallback',true);press('/echo fallback')
 local attack=action('Command',nil,'Attack')
-attack.Macro={'/attack'}
-bind(attack);check('Attack',true);press('/attack');press('/attack')
+local status,target,server,login,index=0,12,100,2,1
+game.GetEntity=me
+function game:GetMemberServerId(slot) assert(slot==0);return 100 end
+function game:GetMemberTargetIndex(slot) assert(slot==0);return index end
+function game:GetServerId(i) assert(i==1);return server end
+function game:GetStatus(i) assert(i==1);return status end
+function game:GetTargetIndex(slot) assert(slot==0);return target end
+function game:GetLoginStatus() return login end
+for _,line in ipairs({'/attack','/attack <t>'}) do
+    attack.Macro={line}
+    bind(attack);check('Attack',true)
+    press('/attack on')
+    press('/attack on') -- first engage failed
+    status=1
+    press('/attack off')
+    target=0
+    press('/attack off') -- disengage without a selected target
+    status=0
+    press(nil)
+    target=12
+    press('/attack on')
+    assert(attack.Macro[1]==line)
+end
+cap=75
+bind(stack(ja,attack));check('Attack',true)
+status=1;press('/attack off') -- changed since last render
+status=0;press('/attack on')
+bind(attack)
+status=33;press(nil)
+status=2;press(nil)
+status=nil;press(nil)
+status=1;zoning=1;press(nil)
+zoning=0;server=101;press(nil)
+server=100;index=0;press(nil)
+index=1;login=0;press(nil)
+login=2
+for _,line in ipairs({'/attack on','/attack off','/attack <st>','/echo test'}) do
+    attack.Macro={line}
+    bind(attack);press(line)
+end
+attack.Macro={'/attack','/echo test'}
+bind(attack)
+local before=#actions
+double:Activate()
+assert(#actions==before+2 and actions[before+1]=='/attack' and actions[before+2]=='/echo test')
+print('Live attack state, legacy bindings, adaptive changes and custom command isolation passed.')
 local wave=action('Emote',nil,'Wave')
 wave.Emote='/wave'
 wave.Macro={'/wave motion'}
