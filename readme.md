@@ -11,7 +11,7 @@ VanaCrossBar is an independently maintained continuation of [tCrossBar](https://
 ## What's new in 3.4.0
 
 - **Write your own macro.** Choose **Macro** for a blank editor. VanaCrossBar runs each line as written, including a literal `/attack`. Standard macro waits still work.
-- **Pick a built-in command.** Choose **Command** to browse combat actions and palette shortcuts in one searchable list. The preview shows what will happen when you press the button. **Toggle attack** sends `/attack on` when idle with a target and `/attack off` when engaged.
+- **Pick a built-in command.** Choose **Command** to browse combat actions and palette shortcuts in one searchable list. The preview shows what will happen when you press the button. **Toggle attack** sends `/attack` for your selected target when idle and `/attack off` when engaged.
 - **Bind emotes directly.** In **My palettes** or Bind Mode, choose **Action Type > Emote**. Search **Action** by name or slash command, such as `wave`, `/dance2` or `Corsair`. Select **Motion only** on supported gestures to skip the usual chat message.
 - **Choose a variant or write your own.** The list includes aliases, all 22 job emotes, chair variants and **Custom text**. For custom text, finish the `/emote` line in **Macro**. You can edit the label, icon and macro like any other binding.
 - The picker shows the full FFXI list. Server support, unlocks and equipment can limit what works in game. Adaptive bindings treat emotes as commands, so place an emote last if it should serve as a fallback. Use v3.4.0 or newer to import profiles containing emotes or Macro bindings.
@@ -154,7 +154,7 @@ To open the binding interface, simply hold both combo keys and both palette swap
 
 ### Command or Macro
 
-Use **Command** to select a built-in action. **Engage only** and **Disengage only** work in one direction. **Attack (pick target)** opens the targeting cursor and remains the default when **Default To &lt;st&gt;** is enabled. Use **Toggle attack** for one-button combat. The picker also lists palette controls and shortcuts for the job you are editing.
+Use **Command** to select a built-in action. **Engage only** and **Toggle attack** use the current target. Both skip engagement when there is no target or a subtarget cursor is active. **Engage only** does nothing if you are already fighting. **Disengage only** puts your weapon away. **Attack (pick target)** opens the targeting cursor and remains the default when **Default To &lt;st&gt;** is enabled. Use **Toggle attack** for one-button combat. The picker also lists palette controls and shortcuts for the job you are editing.
 
 Use **Macro** for your own commands, one per line. There is no preset or automatic target selection. Enter a label for the HUD and use **Appearance** to choose an icon. Blank macros cannot be bound.
 

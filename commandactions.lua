@@ -1,10 +1,14 @@
 -- Both the editor and the dispatcher recognize the original one-line attack binding.
 local M = {}
+-- Keep the stored preset keys compatible with existing profiles. Shorthand can
+-- interpret "on" as a partial target name, so never send it when engaging.
+M.engage, M.disengage = '/attack', '/attack off'
 local toggle = { name='Toggle attack', macro='/attack', label='Attack', legacy='/attack <t>', toggle=true }
+local engageOnly = { name='Engage only', macro='/attack on', label='Engage', engageOnly=true }
 local combat = {
     toggle,
-    { name='Engage only', macro='/attack on', label='Engage', help='Start attacking the selected enemy.' },
-    { name='Disengage only', macro='/attack off', label='Disengage', help='Stop attacking and sheathe your weapon.' },
+    engageOnly,
+    { name='Disengage only', macro=M.disengage, label='Disengage', help='Stop attacking and sheathe your weapon.' },
     { name='Attack (pick target)', macro='/attack <st>', label='Attack', help='Open the targeting cursor to choose an enemy.' },
 }
 local palettes = {
@@ -33,7 +37,7 @@ function M.options(pages, binding, pickTarget)
     local function add(group, entry)
         local i = #actions + 1
         actions[i] = {group=group, macro=entry.macro, label=entry.label, help=entry.help,
-            toggle=entry.toggle, search=(entry.name .. ' ' .. entry.macro):lower()}
+            toggle=entry.toggle, engageOnly=entry.engageOnly, search=(entry.name .. ' ' .. entry.macro):lower()}
         labels[i] = entry.name
         if wanted == entry.macro or wanted == entry.legacy then selected = i end
     end
@@ -48,7 +52,7 @@ end
 
 -- Read the local player's state at activation. Never alternate based on the last
 -- press: a failed engage, a target dying or a manual disengage would desync it.
-local function attack()
+local function attack(canDisengage)
     local mem = AshitaCore:GetMemoryManager()
     if not mem then return end
     local player, party, entity = mem:GetPlayer(), mem:GetParty(), mem:GetEntity()
@@ -59,16 +63,21 @@ local function attack()
     if not me or me <= 0 or me >= 0x900 or not id or id == 0 or entity:GetServerId(me) ~= id then return end
 
     local status = entity:GetStatus(me)
-    if status == 1 then return '/attack off' end
+    if status == 1 and canDisengage then return M.disengage end
     if status == 0 then
         local target = mem:GetTarget()
-        if target and (target:GetTargetIndex(0) or 0) > 0 then return '/attack on' end
+        if not target then return end
+        local subtarget = target:GetIsSubTargetActive()
+        if subtarget ~= 0 and subtarget ~= false then return end
+        if (target:GetTargetIndex(0) or 0) > 0 then return M.engage end
     end
 end
 
 function M.macro(lines)
-    if #lines ~= 1 or (lines[1] ~= toggle.macro and lines[1] ~= toggle.legacy) then return lines end
-    local command = attack()
+    if #lines ~= 1 then return lines end
+    local isToggle = lines[1] == toggle.macro or lines[1] == toggle.legacy
+    if not isToggle and lines[1] ~= engageOnly.macro then return lines end
+    local command = attack(isToggle)
     return command and {command} or {}
 end
 

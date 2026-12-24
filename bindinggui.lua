@@ -166,12 +166,16 @@ end
 local function CommandPreview()
     local action = state.ActionResources[state.Indices.Action];
     imgui.Separator();
-    if action.toggle then
+    if action.toggle or action.engageOnly then
         imgui.TextColored(header, 'Idle with a target');
-        imgui.TextUnformatted('/attack on');
+        imgui.TextUnformatted(Commands.engage);
         imgui.TextColored(header, 'In combat');
-        imgui.TextUnformatted('/attack off');
-        imgui.TextDisabled('No target needed to disengage.');
+        if action.toggle then
+            imgui.TextUnformatted(Commands.disengage);
+            imgui.TextDisabled('No target needed to disengage.');
+        else
+            imgui.TextDisabled('No action. Stay engaged.');
+        end
     else
         imgui.TextColored(header, 'On press');
         imgui.PushTextWrapPos(0);

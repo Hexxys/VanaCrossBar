@@ -164,12 +164,16 @@ function game:GetMemberTargetIndex(slot) assert(slot==0);return index end
 function game:GetServerId(i) assert(i==1);return server end
 function game:GetStatus(i) assert(i==1);return status end
 function game:GetTargetIndex(slot) assert(slot==0);return target end
+local subtarget=0
+function game:GetIsSubTargetActive() return subtarget end
 function game:GetLoginStatus() return login end
 for _,line in ipairs({'/attack','/attack <t>'}) do
     attack.Macro={line}
     bind(attack);check('Attack',true)
-    press('/attack on')
-    press('/attack on') -- first engage failed
+    press('/attack')
+    press('/attack') -- first engage failed
+    subtarget=1;press(nil)
+    subtarget=0
     status=1
     press('/attack off')
     target=0
@@ -177,13 +181,13 @@ for _,line in ipairs({'/attack','/attack <t>'}) do
     status=0
     press(nil)
     target=12
-    press('/attack on')
+    press('/attack')
     assert(attack.Macro[1]==line)
 end
 cap=75
 bind(stack(ja,attack));check('Attack',true)
 status=1;press('/attack off') -- changed since last render
-status=0;press('/attack on')
+status=0;press('/attack')
 bind(attack)
 status=33;press(nil)
 status=2;press(nil)
@@ -193,7 +197,16 @@ zoning=0;server=101;press(nil)
 server=100;index=0;press(nil)
 index=1;login=0;press(nil)
 login=2
-for _,line in ipairs({'/attack on','/attack off','/attack <st>','/echo test'}) do
+-- The stored Engage only key stays compatible, but never becomes a name search.
+attack.Macro={'/attack on'}
+bind(attack);press(nil) -- already fighting
+status=0;press('/attack')
+subtarget=true;press(nil)
+subtarget=false;target=0;press(nil)
+target=12;bind(stack(ja,attack));press('/attack')
+status=1;press(nil)
+assert(attack.Macro[1]=='/attack on')
+for _,line in ipairs({'/attack off','/attack <st>','/echo test'}) do
     attack.Macro={line}
     bind(attack);press(line)
 end
@@ -202,6 +215,11 @@ bind(attack)
 local before=#actions
 double:Activate()
 assert(#actions==before+2 and actions[before+1]=='/attack' and actions[before+2]=='/echo test')
+attack.Macro={'/attack on','/echo test'}
+bind(attack)
+before=#actions
+double:Activate()
+assert(#actions==before+2 and actions[before+1]=='/attack on' and actions[before+2]=='/echo test')
 local raw=action('Macro',nil,'Raw')
 for _,line in ipairs({'/attack','/attack <t>','/attack on','/echo hi'}) do
     raw.Macro={line}
