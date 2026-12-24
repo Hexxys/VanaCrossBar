@@ -3,18 +3,22 @@ local Combos = require('combos');
 local header = {0.42,0.93,0.82,1}
 local state
 local palettes=require('palettegui')
-local sections={'Palettes','Switching','Test','Layouts','Components','Behavior','Controller','Binding','About'}
+local sections={'Palettes','Switching','Test','Layouts','Components','Behavior','Controller','Binding','Copy settings','Import / Export','About'}
+local function profileSection()
+    return state.Section=='Copy settings' or state.Section=='Import / Export'
+end
 local function sidebar(height)
     imgui.PushStyleVar(ImGuiStyleVar_ItemSpacing,{10,8})
     imgui.BeginChild('navigation',{158,height},ImGuiChildFlags_Borders)
     for i,name in ipairs(sections) do
-        if i==1 or i==4 or i==7 or i==9 then
+        if i==1 or i==4 or i==7 or i==9 or i==11 then
             if i~=1 then imgui.Separator() end
-            imgui.TextColored(header,({[1]='PALETTES',[4]='CROSSBAR',[7]='INPUT',[9]='PROJECT'})[i])
+            imgui.TextColored(header,({[1]='PALETTES',[4]='CROSSBAR',[7]='INPUT',[9]='PROFILES',[11]='PROJECT'})[i])
         end
         local label=name=='Binding' and 'Button map' or name=='Palettes' and 'My palettes' or name
         if imgui.Selectable(label,state.Section==name) and name~=state.Section then
             if state.DragTarget then state.DragTarget.AllowDrag=false; state.DragTarget=nil end
+            if profileSection() then require('profilegui').reset() end
             state.Section=name
         end
     end
@@ -196,6 +200,11 @@ function exposed:Render()
                 imgui.PushStyleVar(ImGuiStyleVar_FrameRounding,4)
                 palettes.render(state.Section)
                 imgui.PopStyleVar(3)
+            elseif profileSection() then
+                require('profilegui').render(palettes.busy(),function()
+                    GetControllers()
+                    GetLayouts()
+                end,state.Section=='Copy settings')
             elseif state.Section=='About' then
                 imgui.TextColored(header,'VanaCrossBar  '..addon.version)
                 imgui.Text('Thorny + Hexxys')
@@ -502,6 +511,7 @@ function exposed:Editing()
 end
 
 function exposed:Show(section)
+    if profileSection() then require('profilegui').reset() end
     GetControllers();
     GetLayouts();
     state.Section=section or state.Section or 'Layouts'

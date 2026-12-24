@@ -9,7 +9,6 @@ gSingleDisplay   = require('singledisplay');
 gDoubleDisplay   = require('doubledisplay');
 settings         = require('settings');
 
-local Combos     = require('combos');
 local d3d8       = require('d3d8');
 local ffi        = require('ffi');
 local scaling    = require('scaling');
@@ -80,63 +79,11 @@ local defaultSettings = T{
 };
 gSettings = settings.load(defaultSettings);
 
+local normalizeSettings = require('settingsschema')
 local function UpdateSettings()
-    -- The multi-tap fork still uses the upstream 2.21 settings schema.
-    local version = 2.21;
-    local changed = false;
-    if (gSettings.Version ~= version) then
-        if (gSettings.SwapToSingleDisplay ~= nil) then
-            if (gSettings.SwapToSingleDisplay == true) then
-                gSettings.LTRTMode = 'Single';
-            else
-                gSettings.LTRTMode = 'FullDouble';
-            end
-            gSettings.SwapToSingleDisplay = nil;
-        end
-
-        if (type(gSettings.Version) ~= 'number') or (gSettings.Version < 2.0) then
-            for key,val in pairs(gSettings) do
-                local newVal = defaultSettings[key];
-                if newVal then
-                    gSettings[key] = newVal;
-                else
-                    gSettings[key] = nil;
-                end
-            end
-            Message('Settings from a prior incompatible version detected.  Updating settings.')
-        end
-        gSettings.Version = version;
-        changed = true;
-    end
-
-    if (gSettings.MaxTapLayers == nil) then
-        if (gSettings.EnableDoubleTap == false) then
-            gSettings.MaxTapLayers = 1;
-        elseif (gSettings.EnableTripleTap == true) then
-            gSettings.MaxTapLayers = 3;
-        else
-            gSettings.MaxTapLayers = 2;
-        end
-        changed = true;
-    else
-        local clamped = Combos.ClampTapLayers(gSettings.MaxTapLayers);
-        if (clamped ~= gSettings.MaxTapLayers) then
-            gSettings.MaxTapLayers = clamped;
-            changed = true;
-        end
-    end
-
-    local doubleTapEnabled = (gSettings.MaxTapLayers >= 2);
-    if (gSettings.EnableDoubleTap ~= doubleTapEnabled) then
-        gSettings.EnableDoubleTap = doubleTapEnabled;
-        changed = true;
-    end
-
-    if (changed) then
-        settings.save();
-    end
+    if normalizeSettings(gSettings,defaultSettings) then settings.save() end
 end
-UpdateSettings();
+UpdateSettings()
 
 local function PrepareLayout(layout, scale)
     local tx = layout.Textures[layout.DragHandle.Texture]
@@ -205,7 +152,7 @@ local function GetDefaultPosition(layout)
 end
 
 --Create exports..
-local Initializer = {};
+local Initializer = { SettingsDefaults = defaultSettings };
 
 function Initializer:ApplyController()
     gController:SetLayout(gSettings.Controller);

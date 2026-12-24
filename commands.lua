@@ -11,6 +11,8 @@ ashita.events.register('command', 'command_cb', function (e)
         gBindings:Control(cmd,args[3])
         return
     end
+    if cmd=='copy' and alias~='/tc' then gConfigGUI:Show('Copy settings'); return end
+    if cmd=='profiles' then gConfigGUI:Show('Import / Export'); return end
     if cmd=='palettes' then gConfigGUI:Show('Palettes'); return end
     if cmd=='palette' and alias=='/tc' and (args[3] or ''):lower()=='change' then
         local _,_,job=gBindings:Current()

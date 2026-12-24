@@ -8,6 +8,11 @@ A controller crossbar for Ashita v4 with adaptive action priorities, multi-tap t
 
 VanaCrossBar is an independently maintained continuation of [tCrossBar](https://github.com/ThornyFFXI/tCrossBar), created by **ThornyFFXI**. Thorny developed the original controller interface, macro system and rendering engine. **Hexxys** maintains VanaCrossBar and its extensions. The [previous Hexxys fork](https://github.com/Hexxys/tCrossBar) remains available at v2.23.0.
 
+## What's new in 3.3.0
+
+- **Copy settings between characters.** Log into the destination character and open **Copy settings** with `/vcb copy`. Choose a saved character by name and ID, preview the changes, then confirm. No export file is needed.
+- **Import / Export.** Open `/vcb profiles` to save a character's complete VanaCrossBar profile to a folder you choose. Preview the jobs, palettes and binding count before replacing another character's settings. VanaCrossBar keeps a recovery copy of the original folder.
+
 ## What's new in 3.2.0
 
 - **Adjustable Classic HUD graphics.** Under **Layouts > Offsets**, move the D-pad and face buttons independently. Both start at their original positions.
@@ -42,6 +47,23 @@ VanaCrossBar is an independently maintained continuation of [tCrossBar](https://
 On first load, VanaCrossBar copies `config/addons/tCrossBar` to `config/addons/VanaCrossBar` only if the destination folder is absent. This includes all character folders, bindings and custom resources under that settings tree. Files customized directly inside the installed addon folder are outside the import.
 
 To roll back, unload VanaCrossBar and restore your old startup command. The original tCrossBar settings stay intact. Later edits to the two configurations are independent.
+
+## Copy settings on the same PC
+
+Log into the **destination** character, then open **Copy settings** in `/vcb` or use `/vcb copy`. Select the source character by name and ID. The list shows saved VanaCrossBar profiles from this installation and excludes your current character. Check the source, destination and any jobs that will be cleared before choosing **Copy and replace all settings**.
+
+This is a one-time copy of the last saved settings, button mappings, HUD layout, global bindings and every saved job, including palettes and switching rules. The source stays unchanged. The same backup and rollback steps described below apply. To move a profile to another PC, use **Import / Export**.
+
+## Transfer a character profile
+
+1. Log into the source character. Save any unfinished palette edits and open **Import / Export** with `/vcb profiles`.
+2. Use **Drives** and **Up** to browse, or paste an existing local folder path and choose **Go**. **Export to this folder** writes a new timestamped `.vcb.json` file. The default folder is `config/addons/VanaCrossBar/exports`. Existing exports are never overwritten.
+3. Log into the destination character. Open the same folder and select the file to preview it. Check the character name and ID, the included jobs and the jobs that will be cleared. Choose **Cancel** to leave everything unchanged.
+4. **Replace all settings** replaces that character's VanaCrossBar settings, HUD positions, controller mappings, global bindings, job bindings, palettes and switching rules. A missing job starts fresh. Settings take effect immediately. Other characters, other addons and shared resources stay untouched.
+
+Only import profiles you trust. The file contains macro text, including any private messages or commands you saved. Review it before sharing. Install matching custom layouts, controllers and icons separately. Use relative icon paths. The browser supports local drive paths and profiles up to 8 MiB.
+
+Before replacing the profile, VanaCrossBar saves the original character folder under `config/addons/VanaCrossBar/backups`. If reloading fails, it attempts to restore that folder automatically. For a manual rollback, close the game, move the current character folder aside, then copy the backup back under its original `Name_ID` folder name. Use the JSON browser only for exported files.
 
 ## Quick start for Summoner
 

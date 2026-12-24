@@ -176,8 +176,8 @@ local function readJob(path)
     if not P.validate(job) then return job end
 end
 
-function exposed:LoadDefaults(name,id,job)
-    if bindings.name==name and bindings.id==id and bindings.job==job and not bindings.blocked then
+function exposed:LoadDefaults(name,id,job,force)
+    if not force and bindings.name==name and bindings.id==id and bindings.job==job and not bindings.blocked then
         self.nextRead,self.nextTick=nil,nil
         selection.pending=nil
         return
@@ -219,6 +219,22 @@ end
 function exposed:BindGlobal(k,v) return bind(bindings.GlobalBindings,k,v,true) end
 function exposed:BindJob(k,v) return bind(bindings.JobBindings.Default,k,v) end
 function exposed:BindPalette(k,v) return bind(bindings.ActivePalette.Bindings,k,v) end
+function exposed:ProfileTarget()
+    if bindings.dir and not bindings.blocked then
+        return bindings.name,bindings.id,bindings.job,bindings.abbr
+    end
+end
+
+function exposed:ProfileFiles(data,active)
+    local files={['bindings\\globals.lua']=serialize(writeGlobals,data.globals)}
+    for _,abbr in ipairs(P.jobs) do
+        -- Stage an empty current job if the destination job is absent.
+        local job=data.jobs[abbr] or (abbr==active and P.empty())
+        if job then files['bindings\\'..abbr..'.lua']=serialize(writeJob,job) end
+    end
+    return files
+end
+
 function exposed:GetFormattedBindings() return FormatBindings() end
 function exposed:Update() ApplyBindings() end
 function exposed:Current() return bindings.abbr,selection,bindings.JobBindings,bindings.GlobalBindings end

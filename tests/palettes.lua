@@ -679,6 +679,21 @@ eq(gSettings.ButtonsOffsetX,5);eq(gSettings.ButtonsOffsetY,-2)
 click('Reset##ButtonsOffsets')
 eq(gSettings.ButtonsOffsetX,0);eq(gSettings.ButtonsOffsetY,0)
 eq(viewSaves,saves+4)
+local profileMode
+package.loaded.profilegui={
+    render=function(_,_,copy) profileMode=copy end,
+    reset=function() profileMode=nil end,
+}
+cmd({'/vcb','copy'})
+click()
+assert(profileMode and seen.PROFILES)
+click('Import / Export')
+eq(profileMode,false)
+click('Copy settings')
+eq(profileMode,true)
+click('About')
+eq(profileMode,nil)
+print('Copy settings shortcut and profile navigation passed.')
 print('Independent HUD offsets, immediate save and reset passed.')
 print('Cut, discard, replacement, shared scopes and cross-job moves passed.')
 print('Copy and paste across views, palettes, layers and jobs passed.')
