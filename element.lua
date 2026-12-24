@@ -8,6 +8,7 @@ local Commands = require('commandactions');
 local updaters = {
     ['Ability']     = require('updaters.ability'),
     ['Command']     = require('updaters.command'),
+    ['Macro']       = require('updaters.command'),
     ['Emote']       = require('updaters.command'),
     ['Empty']       = require('updaters.empty'),
     ['Item']        = require('updaters.item'),

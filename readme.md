@@ -10,10 +10,11 @@ VanaCrossBar is an independently maintained continuation of [tCrossBar](https://
 
 ## What's new in 3.4.0
 
-- **Draw or sheathe your weapon with one button.** Choose **Action Type > Command**, then **Action > Toggle attack**. On each press, VanaCrossBar reads your combat state. It sends `/attack on` when idle with a target and `/attack off` when engaged. This also works for existing one-line `/attack` and `/attack <t>` command bindings. Multi-line macros run unchanged. **Engage only** and **Disengage only** work in one direction. **Attack (pick target)** opens the targeting cursor and remains the default if you enabled **Default To &lt;st&gt;**.
+- **Write your own macro.** Choose **Macro** for a blank editor. VanaCrossBar runs each line as written, including a literal `/attack`. Standard macro waits still work.
+- **Pick a built-in command.** Choose **Command** to browse combat actions and palette shortcuts in one searchable list. The preview shows what will happen when you press the button. **Toggle attack** sends `/attack on` when idle with a target and `/attack off` when engaged.
 - **Bind emotes directly.** In **My palettes** or Bind Mode, choose **Action Type > Emote**. Search **Action** by name or slash command, such as `wave`, `/dance2` or `Corsair`. Select **Motion only** on supported gestures to skip the usual chat message.
 - **Choose a variant or write your own.** The list includes aliases, all 22 job emotes, chair variants and **Custom text**. For custom text, finish the `/emote` line in **Macro**. You can edit the label, icon and macro like any other binding.
-- The picker shows the full FFXI list. Server support, unlocks and equipment can limit what works in game. Adaptive bindings treat emotes as commands, so place an emote last if it should serve as a fallback. Use v3.4.0 or newer to import profiles containing emotes.
+- The picker shows the full FFXI list. Server support, unlocks and equipment can limit what works in game. Adaptive bindings treat emotes as commands, so place an emote last if it should serve as a fallback. Use v3.4.0 or newer to import profiles containing emotes or Macro bindings.
 
 ## What's new in 3.3.0
 
@@ -146,10 +147,18 @@ For example, if the Garuda rule comes before the Combat rule, Garuda wins while 
 | `/vcb home` or `/vcb unpin` | Resume automatic switching, or return to the starting palette if switching is off. |
 | `/vcb why` | Explain the active palette and automatic switching status. |
 
-Choose **Command → Palette shortcut** in the binding editor to put common controls on a button. Use quotes around palette names with spaces. Pin and manual selection are session state, cleared on main job change or reload.
+Choose **Command** in the binding editor and search for a palette name or shortcut. Use quotes around palette names with spaces. Pin and manual selection are session state, cleared on main job change or reload.
 
 ## Making Macros
 To open the binding interface, simply hold both combo keys and both palette swap keys until a small imgui window pops up.  The default configuration for any controller will have these as L1+L2+R1+R2.  Afterward, you can press any macro combination to create a macro for it.  The macro interface itself requires mouse and keyboard for full customization, but has basic controller support.  To use it with a controller, you can navigate between Scope, Action Type, and Action with dpad up/down.  You can change any of these with dpad left/right, and holding the button down will cycle more rapidly.  Pressing your gamepad's confirm button will bind the macro, and your cancel button will return you to the binding interface to select a different macro.  The top button in your 4 button grouping swaps tabs, but controller cannot modify any settings in the appearance tab directly.
+
+### Command or Macro
+
+Use **Command** to select a built-in action. **Engage only** and **Disengage only** work in one direction. **Attack (pick target)** opens the targeting cursor and remains the default when **Default To &lt;st&gt;** is enabled. Use **Toggle attack** for one-button combat. The picker also lists palette controls and shortcuts for the job you are editing.
+
+Use **Macro** for your own commands, one per line. There is no preset or automatic target selection. Enter a label for the HUD and use **Appearance** to choose an icon. Blank macros cannot be bound.
+
+Existing one-line `/attack` and `/attack <t>` Command bindings keep the state-aware toggle. Other recognized presets stay under **Command**. Hand-written commands and multi-line scripts open as **Macro**. Your saved files only change when you save an edit.
 
 ### Adaptive bindings (v2.23.0)
 
@@ -173,7 +182,7 @@ With the defaults, the oil is selected if neither job can cast Sneak at the curr
 
 - Each row has its own **Use next when** options. Job restrictions, insufficient level, unknown actions and missing or depleted items default to advancing. Disable a relevant check to stop on that restriction and show the slot as unavailable.
 - Recast, missing resources (MP, TP or tools) and supported spell buff checks default to keeping the current action selected. Enable a check to try the next row when it applies. These checks use the addon's existing game data and cannot predict every server restriction or target error.
-- Mix spells, abilities, weaponskills, trusts, items and commands. Availability follows the selected resource even when you customize the macro. A general **Command** matches any job, so put it last. **Equip first** still takes separate presses to equip and use an item. Its equip delay keeps that copy selected.
+- Mix spells, abilities, weaponskills, trusts, items and commands. Availability follows the selected resource even when you customize the macro. Commands and macros match any job, so place a general fallback last. **Equip first** still takes separate presses to equip and use an item. Its equip delay keeps that copy selected.
 - Clear **Follow action icon and label** to pin the first row's icon and label. Cost and recast still track the selected action. Clear **Adaptive binding** and click **Bind** to keep only the selected row as a normal binding. **Cancel** discards editor changes.
 - A press runs at most one selected macro. There is no automatic cast, retry or fallback after a failed command. When job data is unavailable or the selection changes between display and activation, the press does nothing. Check the updated icon before pressing again.
 

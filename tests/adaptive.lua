@@ -202,6 +202,17 @@ bind(attack)
 local before=#actions
 double:Activate()
 assert(#actions==before+2 and actions[before+1]=='/attack' and actions[before+2]=='/echo test')
+local raw=action('Macro',nil,'Raw')
+for _,line in ipairs({'/attack','/attack <t>','/attack on','/echo hi'}) do
+    raw.Macro={line}
+    bind(raw);check('Raw',true);press(line)
+    bind(stack(ja,raw));check('Raw',true);press(line)
+end
+raw.Macro={'/attack','/echo test'}
+bind(raw)
+before=#actions
+double:Activate()
+assert(#actions==before+2 and actions[before+1]=='/attack' and actions[before+2]=='/echo test')
 print('Live attack state, legacy bindings, adaptive changes and custom command isolation passed.')
 local wave=action('Emote',nil,'Wave')
 wave.Emote='/wave'

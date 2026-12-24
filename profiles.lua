@@ -95,7 +95,7 @@ local function action(b,nested)
         for _,child in ipairs(b.Entries) do action(child,true) end
         return
     end
-    assert(kind=='Command' or kind=='Empty' or kind=='Emote' or resources[kind],'Unsupported action type.')
+    assert(kind=='Command' or kind=='Macro' or kind=='Empty' or kind=='Emote' or resources[kind],'Unsupported action type.')
     if kind=='Emote' then assert(require('vcbemotes').index[b.Emote], 'Unknown emote.') end
     if resources[kind] then assert(number(b.Id,0,65535) and b.Id%1==0,'Invalid action ID.') end
     assert(stringValue(b.Label) and stringValue(b.Image),'Invalid label or icon.')

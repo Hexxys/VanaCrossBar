@@ -1,12 +1,50 @@
 -- Both the editor and the dispatcher recognize the original one-line attack binding.
 local M = {}
-local toggle = { name='Toggle attack', macro='/attack', label='Attack', legacy='/attack <t>' }
-M.presets = {
+local toggle = { name='Toggle attack', macro='/attack', label='Attack', legacy='/attack <t>', toggle=true }
+local combat = {
     toggle,
-    { name='Engage only', macro='/attack on', label='Engage' },
-    { name='Disengage only', macro='/attack off', label='Disengage' },
-    { name='Attack (pick target)', macro='/attack <st>', label='Attack' },
+    { name='Engage only', macro='/attack on', label='Engage', help='Start attacking the selected enemy.' },
+    { name='Disengage only', macro='/attack off', label='Disengage', help='Stop attacking and sheathe your weapon.' },
+    { name='Attack (pick target)', macro='/attack <st>', label='Attack', help='Open the targeting cursor to choose an enemy.' },
 }
+local palettes = {
+    { name='Return home', macro='/vcb home', label='Home', help='Return to the automatic choice or starting palette.' },
+    { name='Next palette', macro='/vcb palette next', label='Next' },
+    { name='Previous palette', macro='/vcb palette previous', label='Previous' },
+    { name='Last used palette', macro='/vcb palette last', label='Last' },
+    { name='Pin current palette', macro='/vcb pin', label='Pin' },
+    { name='Unpin palette', macro='/vcb unpin', label='Unpin' },
+    { name='Enable auto switching', macro='/vcb auto on', label='Auto on' },
+    { name='Disable auto switching', macro='/vcb auto off', label='Auto off' },
+    { name='Explain active palette', macro='/vcb why', label='Why' },
+}
+
+-- Build once per editor selection. An old Command with no exact match is
+-- user-authored text, even when its first line happens to be a preset.
+function M.options(pages, binding, pickTarget)
+    local actions, labels = {}, {}
+    local selected, wanted
+    if binding then
+        if type(binding.Macro) ~= 'table' or #binding.Macro ~= 1 then return end
+        wanted = binding.Macro[1]
+    else
+        wanted = pickTarget and '/attack <st>' or toggle.macro
+    end
+    local function add(group, entry)
+        local i = #actions + 1
+        actions[i] = {group=group, macro=entry.macro, label=entry.label, help=entry.help,
+            toggle=entry.toggle, search=(entry.name .. ' ' .. entry.macro):lower()}
+        labels[i] = entry.name
+        if wanted == entry.macro or wanted == entry.legacy then selected = i end
+    end
+    for _,entry in ipairs(combat) do add('Combat', entry) end
+    for _,entry in ipairs(palettes) do add('Palettes', entry) end
+    for _,p in ipairs(pages) do
+        add('Named palettes', {name='Switch to ' .. p.Name, macro='/vcb palette change "' .. p.Name .. '"', label=p.Name})
+        add('Named palettes', {name='Pin ' .. p.Name, macro='/vcb pin "' .. p.Name .. '"', label='Pin ' .. p.Name})
+    end
+    return actions, labels, selected
+end
 
 -- Read the local player's state at activation. Never alternate based on the last
 -- press: a failed engage, a target dying or a manual disengage would desync it.
