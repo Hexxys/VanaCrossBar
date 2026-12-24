@@ -48,7 +48,7 @@ local function ComboBox(displayName, varName, color)
     if (imgui.BeginCombo(string.format('##%s', displayName), text, ImGuiComboFlags_None)) then
         local entries = state.Combos[varName];
         local matches;
-        if varName == 'Action' then
+        if varName == 'Action' and state.Search then
             imgui.SetNextItemWidth(-1);
             local kind = state.Combos.Type[state.Indices.Type];
             local hint = kind == 'Emote' and 'Name or /command' or 'Filter by name or ID';
@@ -81,7 +81,7 @@ local function ComboBox(displayName, varName, color)
         end
         if count == 0 then imgui.Text('No matches'); end
         imgui.EndCombo();
-    elseif varName == 'Action' then
+    elseif varName == 'Action' and state.Search then
         state.Search[1] = '';
     end
 end
@@ -124,11 +124,41 @@ local function UpdateMacroImage()
     end
 end
 
+-- Presets only fill the editor. FFXI handles engagement when the button is pressed.
+local commandActions = {
+    { name='Toggle attack', macro='/attack', label='Attack', legacy='/attack <t>' },
+    { name='Engage only', macro='/attack on', label='Engage' },
+    { name='Disengage only', macro='/attack off', label='Disengage' },
+    { name='Attack (pick target)', macro='/attack <st>', label='Attack' },
+};
+
+local function SyncCommand()
+    local macro = state.MacroText[1];
+    for i,action in ipairs(commandActions) do
+        if macro == action.macro or macro == action.legacy then
+            state.Indices.Action = i;
+            return;
+        end
+    end
+    -- Keep a hand-written macro available when cycling presets with the controller.
+    local index = #commandActions + 1;
+    state.Combos.Action[index] = 'Custom command';
+    state.Indices.Action = index;
+    state.ActionResources[index] = { macro=macro, label=state.MacroLabel[1] };
+end
+
 Setup.Command = function(skipUpdate)
-    state.Combos.Action = T{};
-    state.Indices.Action = 0;
+    state.Combos.Action, state.ActionResources, state.Search = {}, {}, nil;
+    local default = gSettings.DefaultSelectTarget and '/attack <st>' or '/attack';
+    for i,action in ipairs(commandActions) do
+        state.Combos.Action[i], state.ActionResources[i] = action.name, action;
+        if action.macro == default then state.Indices.Action = i; end
+    end
     if not skipUpdate then
-        Update.Command();
+        state.MacroImage = { 'misc/command.png' };
+        state.CostOverride = { '' };
+        UpdateMacroImage();
+        Update.Action();
     end
 end
 
@@ -203,15 +233,8 @@ Update.Ability = function(index)
 end
 
 Update.Command = function(index)
-    if (gSettings.DefaultSelectTarget) then
-        state.MacroText = { '/attack <st>' };
-    else
-        state.MacroText = { '/attack <t>' };
-    end
-    state.MacroLabel = { 'Attack' };
-    state.MacroImage = { 'misc/command.png' };
-    state.CostOverride = { '' };
-    UpdateMacroImage();
+    local action = state.ActionResources[index];
+    state.MacroText, state.MacroLabel = { action.macro }, { action.label };
 end
 
 Update.Emote = function(index)
@@ -673,6 +696,7 @@ local function OpenEntry(macroState, macroButton, hotkey, binding, stack, scope)
         end
         state.MacroText = { output };
     end
+    if kind == 'Command' then SyncCommand(); end
 end
 
 local function SelectEntry(stack, index)
@@ -917,6 +941,9 @@ function exposed:Render()
                         imgui.TextColored(state.SelectedIndex == 3 and activeHeader or header, 'Action');
                         imgui.Text('N/A');
                     end
+                    if kind == 'Command' then
+                        imgui.ShowHelp('Toggle attack engages your selected enemy or disengages if already fighting. Pick target opens the targeting cursor. Edit Macro to enter any command.');
+                    end
                     if kind == 'Emote' then EmoteOptions(); end
                     if not Setup[kind] then
                         if imgui.Checkbox('Show all', { state.ShowAll == true }) then
@@ -950,19 +977,26 @@ function exposed:Render()
                         for _,cmd in ipairs(shortcuts) do
                             if imgui.Selectable('/vcb '..cmd,false) then
                                 state.MacroText,state.MacroLabel,state.Fresh={'/vcb '..cmd},{cmd},false
+                                SyncCommand();
                             end
                         end
                         imgui.EndCombo()
                     end
                     imgui.TextColored(header, 'Macro');
                     if (state.MacroText ~= nil) then
-                        if imgui.InputTextMultiline('##MacroText', state.MacroText, 4096, { 237, 116 }) then state.Fresh = false; end
+                        if imgui.InputTextMultiline('##MacroText', state.MacroText, 4096, { 237, 116 }) then
+                            state.Fresh = false;
+                            if kind == 'Command' then SyncCommand(); end
+                        end
                     else
                         imgui.Text('N/A');
                     end
                     imgui.TextColored(header, 'Label');
                     if (state.MacroLabel ~= nil) then
-                        if imgui.InputText('##MacroLabel', state.MacroLabel, 32) then state.Fresh = false; end
+                        if imgui.InputText('##MacroLabel', state.MacroLabel, 32) then
+                            state.Fresh = false;
+                            if kind == 'Command' then SyncCommand(); end
+                        end
                     else
                         imgui.Text('N/A');
                     end

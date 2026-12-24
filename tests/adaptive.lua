@@ -156,6 +156,9 @@ tp=0;check('/echo fallback',true);press('/echo fallback')
 known[513]=false;known[9]=false;tp=1000;check('/echo fallback')
 cap=0;check('Unavailable',false);press(nil)
 bind(cmd);check('/echo fallback',true);press('/echo fallback')
+local attack=action('Command',nil,'Attack')
+attack.Macro={'/attack'}
+bind(attack);check('Attack',true);press('/attack');press('/attack')
 local wave=action('Emote',nil,'Wave')
 wave.Emote='/wave'
 wave.Macro={'/wave motion'}
