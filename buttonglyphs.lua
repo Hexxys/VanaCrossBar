@@ -160,15 +160,18 @@ local function faceButton(draw,style,name,x,y,r,pressed)
     end
 end
 
--- Classic places each controller graphic halfway between the icon frames.
--- Reserve the upper name line on every bank so empty slots and palette
--- changes never shift individual graphics. Font metrics are already scaled.
-function icons.hudOffsetY(object,layout)
-    local name=layout.Name
-    if object.ControllerGraphic and gSettings.ShowName and name then
-        return object.OffsetY+((name.font_height or 0)+(name.outline_width or 0))/2
+-- Apply pixel adjustments after layout scaling. Both the controller feedback
+-- and the original sprite use this position, independent of macro hitboxes.
+function icons.hudPosition(object,origin,pos)
+    local x,y=origin[1]+object.OffsetX,origin[2]+object.OffsetY
+    if object.ControllerGraphic then
+        if object.Texture=='Dpad' then
+            x,y=x+(gSettings.DpadOffsetX or 0),y+(gSettings.DpadOffsetY or 0)
+        elseif object.Texture=='Buttons' then
+            x,y=x+(gSettings.ButtonsOffsetX or 0),y+(gSettings.ButtonsOffsetY or 0)
+        end
     end
-    return object.OffsetY
+    pos.x,pos.y=x,y
 end
 
 -- Only replace centers explicitly marked by a layout. Use the prepared

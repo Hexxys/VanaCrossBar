@@ -655,6 +655,31 @@ eq(B:ActiveSlot('LT:4').binding.Label,roll.Label)
 B:LoadDefaults('Other',101,1)
 menu(nil,'LT:5/Base')
 assert(not B.copiedBinding and not seen["Cut    Hunter's Roll"])
+-- Layout offsets save immediately and Reset affects just one graphic.
+gSingleDisplay,gDoubleDisplay={Valid=true},{Valid=true}
+local edits={}
+function ui.InputInt(id,value,step)
+    assert(step==1)
+    seen[id]=value[1]
+    if edits[id] then value[1]=edits[id];return true end
+end
+local saves=viewSaves
+click('Layouts')
+assert(seen.Offsets and seen['D-pad'] and seen['Face buttons'])
+eq(seen['##DpadOffsetY'],0);eq(seen['##ButtonsOffsetX'],0)
+eq(viewSaves,saves)
+edits={['##DpadOffsetX']=-3,['##DpadOffsetY']=4,['##ButtonsOffsetX']=5,['##ButtonsOffsetY']=-2}
+click()
+edits={}
+eq(viewSaves,saves+2)
+eq(gSettings.DpadOffsetX,-3);eq(gSettings.DpadOffsetY,4)
+click('Reset##DpadOffsets')
+eq(gSettings.DpadOffsetX,0);eq(gSettings.DpadOffsetY,0)
+eq(gSettings.ButtonsOffsetX,5);eq(gSettings.ButtonsOffsetY,-2)
+click('Reset##ButtonsOffsets')
+eq(gSettings.ButtonsOffsetX,0);eq(gSettings.ButtonsOffsetY,0)
+eq(viewSaves,saves+4)
+print('Independent HUD offsets, immediate save and reset passed.')
 print('Cut, discard, replacement, shared scopes and cross-job moves passed.')
 print('Copy and paste across views, palettes, layers and jobs passed.')
 print('Visual and list context menus, removal, inheritance, discard and persistence passed.')

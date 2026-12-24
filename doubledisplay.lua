@@ -74,8 +74,7 @@ function DoubleDisplay:Render(macroState, forceSingle, held)
 
     for _,object in ipairs(self.Layout.FixedObjects) do
         local component = self.Layout.Textures[object.Texture];
-        vec_position.x = pos[1] + object.OffsetX;
-        vec_position.y = pos[2] + icons.hudOffsetY(object, self.Layout);
+        icons.hudPosition(object, pos, vec_position);
 
         local associatedState = object.AssociatedState;
         if (not forceSingle) or (associatedState == nil) or (associatedState == macroState) then

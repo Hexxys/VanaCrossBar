@@ -10,7 +10,7 @@ VanaCrossBar is an independently maintained continuation of [tCrossBar](https://
 
 ## What's new in 3.2.0
 
-- **Centered Classic HUD graphics.** The D-pad and face buttons sit halfway between the upper action name and the lower icon on both single and double crossbars.
+- **Adjustable Classic HUD graphics.** Under **Layouts > Offsets**, move the D-pad and face buttons independently. Both start at their original positions.
 - **Cut, copy and paste bindings.** Move or copy a full binding, including adaptive entries and their priority order, then paste it across buttons, trigger layers, palettes or jobs.
 - **Quick unbinding.** Right-click a button in **My palettes** in Visual or List view. Choose **Remove from Palette**, **Remove from Job** or **Remove from Global** to clear the binding shown. The menu shows which scope owns it and what will appear in its place. Save to apply or choose **Discard** to undo pending edits.
 
@@ -67,6 +67,8 @@ Select a **Trigger layer**. **Visual** shows the D-pad and face buttons in two g
 Visual view uses the active DualSense, Xbox, Switch Pro or Stadia mapping to draw the buttons. If Steam Input presents your controller as Xbox, enable **Controller > Use Steam button artwork** for Steam-style buttons. This setting leaves your controls and bindings unchanged.
 
 On the **Classic** HUD, **Components > Controller feedback** highlights the physical D-pad direction or face button while you hold a macro combination. For example, LT + Up lights only the left D-pad on the double crossbar. This indicates input even on an empty slot. The **Trigger** overlay still shows action activation separately. Disable controller feedback to restore the original static graphics. Compact has no center graphics.
+
+**Layouts > Offsets** adjusts the Classic D-pad and face buttons in screen pixels. Positive X moves right and positive Y moves down. Changes save immediately and apply to both single and double layouts, including held-button highlights and static graphics. Each **Reset** restores that group's original alignment (0, 0). Action icons and their click targets stay in place.
 
 Hover for the full action name, binding scope and saved key. An asterisk marks an adaptive binding in Visual view. Its tooltip lists the priority order. Click any button under **My palettes** to edit it. The **Test** tab is read-only.
 
