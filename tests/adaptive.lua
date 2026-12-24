@@ -156,6 +156,12 @@ tp=0;check('/echo fallback',true);press('/echo fallback')
 known[513]=false;known[9]=false;tp=1000;check('/echo fallback')
 cap=0;check('Unavailable',false);press(nil)
 bind(cmd);check('/echo fallback',true);press('/echo fallback')
+local wave=action('Emote',nil,'Wave')
+wave.Emote='/wave'
+wave.Macro={'/wave motion'}
+bind(wave);check('Wave',true);press('/wave motion')
+cap=75
+bind(stack(ja,wave));check('Wave',true);press('/wave motion')
 bind(nil);double:RenderIcon(sprite);press(nil)
 single:Destroy();double:Destroy()
 print('Adaptive levels, costs, recasts, subjobs, inventory, buffs, actions and cross-display activation passed.')

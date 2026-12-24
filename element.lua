@@ -7,6 +7,7 @@ local EquipFirst = require('equipfirst');
 local updaters = {
     ['Ability']     = require('updaters.ability'),
     ['Command']     = require('updaters.command'),
+    ['Emote']       = require('updaters.command'),
     ['Empty']       = require('updaters.empty'),
     ['Item']        = require('updaters.item'),
     ['Spell']       = require('updaters.spell'),

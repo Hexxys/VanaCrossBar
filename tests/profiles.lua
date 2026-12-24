@@ -88,8 +88,9 @@ local source=login('Source',100,1,-3)
 local cmd={ActionType='Command',Label='Echo',Image='',Macro={'/echo "Hello"'}}
 local item={ActionType='Item',Id=17040,Label='Test',Image='ITEM:17040',Macro={'/item "Test" <me>'},
     EquipFirst=true,Fallback={Missing=false,Recast=true}}
+local emote={ActionType='Emote',Emote='/wave',Label='Hello',Image='misc/command.png',Macro={'/wave motion'}}
 assert(B:BindGlobal('LT:1',cmd))
-assert(B:BindPalette('RT:8',{ActionType='Adaptive',Entries={item,cmd},FixedDisplay=true}))
+assert(B:BindPalette('RT:8',{ActionType='Adaptive',Entries={item,emote},FixedDisplay=true}))
 local smn=B:Draft('SMN')
 smn.Palettes[2]={Name='Ifrit',Bindings={['LTRT2:3']=cmd}}
 smn.Switching.Rules={P.rule('Avatar','Ifrit','Ifrit')}
@@ -121,6 +122,7 @@ for i,mutate in ipairs({
     function(t) t.globals['LT:1'].ActionType="Command'; error('bad')" end,
     function(t) t.jobs.SMN.Switching.Rules[1].Target='Missing' end,
     function(t) t.settings.SingleLayout='missing' end,
+    function(t) t.jobs.WAR.Palettes[1].Bindings['RT:8'].Entries[2].Emote='/bogus' end,
     function(t) t.jobs={} end,
     function(t) t.version=9 end
 }) do
@@ -156,6 +158,7 @@ assert(gSettings.DpadOffsetX==-3 and gSettings.Controls.xbox.ComboLeft=='L2')
 assert(not B:ActiveSlot('RT:4').binding)
 assert(B:ActiveSlot('LT:1').binding.Macro[1]==cmd.Macro[1])
 local stack=B:ActiveSlot('RT:8').binding
+assert(stack.Entries[2].Emote=='/wave' and stack.Entries[2].Macro[1]=='/wave motion')
 assert(stack.FixedDisplay and stack.Entries[1].EquipFirst and stack.Entries[1].Fallback.Missing==false)
 assert(B:Draft('SMN').Switching.Rules[1].Target=='Ifrit')
 assert(exists(source.path..'\\bindings\\SMN.lua'))
@@ -279,7 +282,9 @@ click('Copy and replace all settings')
 assert(refreshed and seen.Done and gSettings.DpadOffsetX==-3)
 assert(B:Current()=='WHM' and not B:ActiveSlot('RT:8').binding)
 assert(B:Draft('SMN').Switching.Rules[1].Target=='Ifrit')
-assert(B:Draft('WAR').Palettes[1].Bindings['RT:8'].Entries[1].EquipFirst)
+local copied=B:Draft('WAR').Palettes[1].Bindings['RT:8'].Entries
+assert(copied[1].EquipFirst and copied[2].ActionType=='Emote' and copied[2].Emote=='/wave')
+assert(copied[2].Label=='Hello' and copied[2].Macro[1]=='/wave motion')
 assert(B:ActiveSlot('LT:1').binding.Macro[1]==cmd.Macro[1])
 assert(fs.read(source.path..'\\settings.lua',65536)==sourceText)
 assert(fs.read(source.path..'\\bindings\\WAR.lua',65536)==sourceJob)

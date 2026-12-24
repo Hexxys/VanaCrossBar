@@ -8,6 +8,12 @@ A controller crossbar for Ashita v4 with adaptive action priorities, multi-tap t
 
 VanaCrossBar is an independently maintained continuation of [tCrossBar](https://github.com/ThornyFFXI/tCrossBar), created by **ThornyFFXI**. Thorny developed the original controller interface, macro system and rendering engine. **Hexxys** maintains VanaCrossBar and its extensions. The [previous Hexxys fork](https://github.com/Hexxys/tCrossBar) remains available at v2.23.0.
 
+## What's new in 3.4.0
+
+- **Bind emotes directly.** In **My palettes** or Bind Mode, choose **Action Type > Emote**. Search **Action** by name or slash command, such as `wave`, `/dance2` or `Corsair`. Select **Motion only** on supported gestures to skip the usual chat message.
+- **Choose a variant or write your own.** The list includes aliases, all 22 job emotes, chair variants and **Custom text**. For custom text, finish the `/emote` line in **Macro**. You can edit the label, icon and macro like any other binding.
+- The picker shows the full FFXI list. Server support, unlocks and equipment can limit what works in game. Adaptive bindings treat emotes as commands, so place an emote last if it should serve as a fallback. Use v3.4.0 or newer to import profiles containing emotes.
+
 ## What's new in 3.3.0
 
 - **Copy settings between characters.** Log into the destination character and open **Copy settings** with `/vcb copy`. Choose a saved character by name and ID, preview the changes, then confirm. No export file is needed.

@@ -7,6 +7,7 @@ local imgui = require('imgui');
 local Adaptive = require('adaptive');
 local Families = require('spellfamilies');
 local Catalog = require('bindcatalog');
+local Emotes = require('vcbemotes');
 local EquipFirst = require('equipfirst');
 local header = { 1.0, 0.75, 0.55, 1.0 };
 local activeHeader = { 0.5, 1.0, 0.5, 1.0 };
@@ -16,6 +17,9 @@ local draftEdit,slot
 local wsmap = require('resources.wsmap');
 local Setup = {};
 local Update = {};
+local ActionTypes = T{ 'Ability', 'Command', 'Emote', 'Empty', 'Item', 'Spell', 'Trust', 'Weaponskill' };
+local TypeIndex = {};
+for i,kind in ipairs(ActionTypes) do TypeIndex[kind] = i; end
 
 
 local function CheckBox(display, field)
@@ -46,16 +50,18 @@ local function ComboBox(displayName, varName, color)
         local matches;
         if varName == 'Action' then
             imgui.SetNextItemWidth(-1);
-            imgui.InputTextWithHint('##FilterAction', 'Filter by name or ID', state.Search, 96, 0);
+            local kind = state.Combos.Type[state.Indices.Type];
+            local hint = kind == 'Emote' and 'Name or /command' or 'Filter by name or ID';
+            imgui.InputTextWithHint('##FilterAction', hint, state.Search, 96, 0);
             local query = state.Search[1]:lower();
             if query ~= '' then
                 if state.LastQuery ~= query then
                     state.LastQuery = query;
                     state.Matches = {};
-                    local kind = state.Combos.Type[state.Indices.Type];
-                    local id = tonumber(query);
+                    local id = kind ~= 'Emote' and tonumber(query);
                     for i,label in ipairs(entries) do
-                        if label:lower():find(query, 1, true)
+                        local search = kind == 'Emote' and state.ActionResources[i].search or label:lower();
+                        if search:find(query, 1, true)
                             or (id and Catalog.Id(kind, state.ActionResources[i]) == id) then
                             state.Matches[#state.Matches + 1] = i;
                         end
@@ -124,6 +130,13 @@ Setup.Command = function(skipUpdate)
     if not skipUpdate then
         Update.Command();
     end
+end
+
+Setup.Emote = function(skipUpdate, binding)
+    state.ActionResources, state.Combos.Action = Emotes.entries, Emotes.labels;
+    state.Indices.Action = Emotes.index[binding and binding.Emote or '/wave'] or 0;
+    state.Search, state.LastQuery, state.Matches = { '' }, nil, nil;
+    if not skipUpdate then Update.Action(); end
 end
 
 Setup.Empty = function()
@@ -201,6 +214,34 @@ Update.Command = function(index)
     UpdateMacroImage();
 end
 
+Update.Emote = function(index)
+    local emote = state.ActionResources[index];
+    state.MacroText = { emote.command == '/emote' and '/emote ' or emote.command };
+    state.MacroLabel = { emote.label };
+    state.MacroImage = { 'misc/command.png' };
+    state.CostOverride = nil;
+    UpdateMacroImage();
+end
+
+local function EmoteOptions()
+    local emote = state.ActionResources[state.Indices.Action];
+    if not emote then return; end
+    if emote.command == '/emote' then
+        imgui.TextWrapped('Add your text after /emote.');
+    elseif emote.hint then
+        imgui.ShowHelp(emote.hint);
+    elseif emote.motion then
+        -- Only toggle an unambiguous first line. Leave custom commands and targets intact.
+        local first, rest = state.MacroText[1]:match('^([^\r\n]*)(.*)$');
+        local motion = first == emote.command .. ' motion';
+        if not motion and first ~= emote.command then return; end
+        if imgui.Checkbox('Motion only', { motion }) then
+            state.MacroText[1] = emote.command .. (motion and '' or ' motion') .. rest;
+        end
+        imgui.ShowHelp('Play the animation without the usual emote message.');
+    end
+end
+
 Update.Empty = function(index)
     state.MacroText = nil;
     state.MacroLabel = nil;
@@ -274,6 +315,12 @@ end
 
 local function GetBindResource()
     local type = state.Combos.Type[state.Indices.Type];
+    if type == 'Emote' then
+        local macro = state.MacroText[1];
+        local first = macro:match('^[^\r\n]*');
+        if not macro:find('%S') or first:lower():match('^%s*/emote%s*$') then return nil; end
+        return state.ActionResources[state.Indices.Action];
+    end
     if T{'Ability', 'Item', 'Spell', 'Trust', 'Weaponskill'}:contains(type) then
         local res = state.ActionResources[state.Indices.Action];
         return res;
@@ -290,6 +337,7 @@ local function ReadEntry()
     if T{'Ability', 'Item', 'Spell', 'Trust', 'Weaponskill'}:contains(binding.ActionType) then
         binding.Id = Catalog.Id(binding.ActionType, bindResource);
     end
+    if binding.ActionType == 'Emote' then binding.Emote = bindResource.command; end
     if binding.ActionType == 'Item' and state.EquipFirst and EquipFirst.Supports(bindResource) then
         binding.EquipFirst = true;
     end
@@ -521,7 +569,7 @@ local function OpenEntry(macroState, macroButton, hotkey, binding, stack, scope)
             ActionResources = T{},
             Combos = {
                 ['Scope'] = T{ 'Global', 'Job', 'Palette' },
-                ['Type'] = T{ 'Ability', 'Command', 'Empty', 'Item', 'Spell', 'Trust', 'Weaponskill' },
+                ['Type'] = ActionTypes,
                 ['Action'] = T{ },
             },
             Components = {
@@ -545,7 +593,8 @@ local function OpenEntry(macroState, macroButton, hotkey, binding, stack, scope)
             MacroLabel = { '' },
         };
         if stack then
-            state.Stack, state.Indices.Scope, state.Indices.Type = stack, scope, 3;
+            state.Stack, state.Indices.Scope = stack, scope;
+            state.Indices.Type = TypeIndex.Empty;
             state.Fallback = Adaptive.Defaults();
             Update.Type('Empty');
         else
@@ -566,7 +615,7 @@ local function OpenEntry(macroState, macroButton, hotkey, binding, stack, scope)
         ActionResources = T{},
         Combos = {
             ['Scope'] = T{ 'Global', 'Job', 'Palette' },
-            ['Type'] = T{ 'Ability', 'Command', 'Empty', 'Item', 'Spell', 'Trust', 'Weaponskill' },
+            ['Type'] = ActionTypes,
             ['Action'] = T{ },
         },
         Components = {
@@ -594,18 +643,15 @@ local function OpenEntry(macroState, macroButton, hotkey, binding, stack, scope)
     };
     UpdateMacroImage();
 
-    for index,entry in ipairs(state.Combos.Type) do
-        if (entry == binding.ActionType) then
-            state.Indices.Type = index;
-            if Setup[entry] then
-                Setup[entry](true);
-            else
-                LoadActions(entry, binding.Id);
-            end
-            break;
-        end
+    local kind = binding.ActionType;
+    state.Indices.Type = TypeIndex[kind];
+    if Setup[kind] then
+        Setup[kind](true, binding);
+    elseif state.Indices.Type then
+        LoadActions(kind, binding.Id);
     end
 
+    if binding.ActionType == 'Emote' then state.CostOverride = nil; end
     if (type(binding.CostOverride) == 'table') then
         local output = '';
         for _,item in ipairs(binding.CostOverride) do
@@ -819,6 +865,7 @@ local function PriorityPanel(stack)
         end
     end
     if kind == 'Command' then imgui.TextWrapped('Commands match any job. Place a general fallback last.'); end
+    if kind == 'Emote' then imgui.TextWrapped('Emotes match any job. Unlocks are not checked.'); end
     imgui.EndChild();
 end
 
@@ -870,6 +917,7 @@ function exposed:Render()
                         imgui.TextColored(state.SelectedIndex == 3 and activeHeader or header, 'Action');
                         imgui.Text('N/A');
                     end
+                    if kind == 'Emote' then EmoteOptions(); end
                     if not Setup[kind] then
                         if imgui.Checkbox('Show all', { state.ShowAll == true }) then
                             state.ShowAll = not state.ShowAll;
