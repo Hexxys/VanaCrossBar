@@ -183,6 +183,8 @@ function exposed:LoadDefaults(name,id,job)
         return
     end
     if gBindingGUI and gBindingGUI:GetActive() then gBindingGUI:Close() end
+    -- The clipboard belongs to the character, independent of job and draft.
+    if bindings.id~=id or bindings.name~=name then self.copiedBinding=nil end
     self.revision=self.revision+1
     self.nextRead,self.nextTick,self.ctx=nil,nil,nil
     bindings={JobBindings=P.empty(),GlobalBindings={},blocked=true}

@@ -2,6 +2,7 @@
 local im=require('imgui')
 local combos=require('combos')
 local Slot=require('bindingslot')
+local P=require('palettes')
 local pad={}
 local colors={
     {0.72,0.78,1,1}, {1,0.79,0.48,1}, {0.43,0.92,0.83,1},
@@ -37,15 +38,117 @@ local function tile(draw,style,id,x,y,w,h,line,name,scope,label)
     return clicked,hover
 end
 
-function pad.render(job,page,globals,layer,editable,open)
+local function describe(binding)
+    local entry=binding and (binding.Entries and binding.Entries[1] or binding)
+    local label=entry and (entry.Label~='' and entry.Label or entry.ActionType) or 'Empty'
+    local adaptive=binding and binding.ActionType=='Adaptive'
+    return adaptive and 'Adaptive / '..label or label,label,adaptive
+end
+
+local function afterRemoval(slot)
+    for level=slot.source-1,1,-1 do
+        local inherited=slot.layers[level][slot.key]
+        if inherited then return describe(inherited)..' ('..Slot.names[level]..')' end
+    end
+    return 'Empty'
+end
+
+-- Capture by value and clone again on each paste. Scope is display
+-- metadata populated by the live bar, never part of the copied action.
+local function copy(slot,origin,full,cut)
+    local value=P.copy(slot.binding)
+    value.Scope=nil
+    gBindings.copiedBinding={value=value,origin=origin,label=full,cut=cut,when=os.clock()}
+end
+
+local function paste(slot,changed)
+    local clip=gBindings.copiedBinding
+    if not clip then
+        im.BeginDisabled(true)
+        im.MenuItem('Paste')
+        im.EndDisabled()
+        return
+    end
+
+    local apply
+    if slot.source==3 then
+        if im.BeginMenu('Paste',true) then
+            im.PushTextWrapPos(320)
+            im.TextUnformatted('Current    '..describe(slot.binding))
+            im.TextUnformatted('New    '..clip.label)
+            im.PopTextWrapPos()
+            apply=im.MenuItem('Replace binding')
+            im.EndMenu()
+        end
+    else
+        apply=im.MenuItem('Paste')
+    end
+    im.PushTextWrapPos(320)
+    im.TextUnformatted((clip.cut and 'Cut    ' or 'Copied    ')..clip.label)
+    im.TextUnformatted(clip.origin)
+    if slot.source and slot.source~=3 then
+        im.TextColored(muted,'Overrides '..Slot.names[slot.source]..' on this palette only')
+    end
+    im.PopTextWrapPos()
+
+    if apply then
+        -- Keep the inherited layer even if the destination currently
+        -- resolves to a shared Job or Global action.
+        local ok,global=Slot.apply(slot,3,P.copy(clip.value),true)
+        if ok then changed(global) end
+    end
+end
+
+local function actions(slot,combo,full,changed,origin)
+    local source=slot.source
+    im.TextUnformatted(combo..(source and '    '..Slot.names[source] or ''))
+    if source then
+        im.PushTextWrapPos(320)
+        im.TextUnformatted(full)
+        im.PopTextWrapPos()
+    end
+    im.Separator()
+    local edit=im.MenuItem(source and 'Edit...' or 'Bind...')
+    local cut=source and im.MenuItem('Cut from '..Slot.names[source])
+    local copyOnly=source and im.MenuItem('Copy')
+    if cut or copyOnly then copy(slot,origin..' / '..combo,full,cut) end
+    paste(slot,changed)
+    if not source then return edit end
+
+    im.Separator()
+    -- Cut uses the same draft removal and scope tracking as Remove.
+    local remove=im.MenuItem('Remove from '..Slot.names[source])
+    if cut or remove then
+        local ok,global=Slot.apply(slot,source,nil)
+        if ok then changed(global) end
+    end
+    im.PushTextWrapPos(320)
+    if slot.binding.ActionType=='Adaptive' then
+        im.TextColored(colors[2],'Removes the entire adaptive stack')
+    end
+    if source==1 then im.TextColored(colors[2],'Shared across all jobs')
+    elseif source==2 then im.TextColored(colors[2],'Shared by palettes on this job')
+    else im.TextColored(muted,'This palette only') end
+    im.TextUnformatted('After removal    '..afterRemoval(slot))
+    im.PopTextWrapPos()
+    return edit
+end
+
+function pad.render(draft,page,editable,open,changed)
+    local job,globals,layer=draft.job,draft.globals,draft.layer
     local visual=gSettings.PaletteView~='List'
-    local draw,x,y,w,h,line,positions,style
+    local draw,x,y,w,h,line,positions,style,padHeight
     if visual then
         draw=im.GetWindowDrawList()
         x,y=im.GetCursorScreenPos()
-        w=math.floor((im.GetContentRegionAvail()-2*gap-between)/4)
+        local width,remaining=im.GetContentRegionAvail()
+        w=math.floor((width-2*gap-between)/4)
         line=im.GetTextLineHeight()
         h=3*line+30
+        -- Center both diamonds together, keeping the first row below the controls
+        -- when a short window or a long palette list requires scrolling.
+        padHeight=3*h+2*gap
+        y=y+math.max(0,math.floor((remaining-padHeight)/2))
         style=icons.style()
         positions=combos.ButtonPositions()
     else
@@ -55,10 +158,7 @@ function pad.render(job,page,globals,layer,editable,open)
         local key=combos.GetButtonAlias(layer,i)
         local binding,scope=Slot.resolve(job,page,globals,key)
         local name=combos.GetButtonLabel(i)
-        local entry=binding and (binding.Entries and binding.Entries[1] or binding)
-        local label=entry and (entry.Label~='' and entry.Label or entry.ActionType) or 'Empty'
-        local adaptive=binding and binding.ActionType=='Adaptive'
-        local full=adaptive and 'Adaptive / '..label or label
+        local full,label,adaptive=describe(binding)
         local clicked,hover
         if visual then
             local pos=positions[i]
@@ -73,7 +173,12 @@ function pad.render(job,page,globals,layer,editable,open)
             else im.TextUnformatted(row) end
             hover=im.IsItemHovered()
         end
-        if hover then
+        if editable and im.BeginPopupContextItem('actions##'..key..'/'..page.Name) then
+            local slot=Slot.new(job,page,globals,key)
+            clicked=actions(slot,combos.GetLayerLabel(layer)..' + '..name,full,changed,
+                draft.abbr..' / '..page.Name)
+            im.EndPopup()
+        elseif hover then
             im.BeginTooltip()
             im.TextUnformatted(combos.GetLayerLabel(layer)..' + '..name..'    ('..key..')')
             im.TextUnformatted(full)
@@ -89,7 +194,7 @@ function pad.render(job,page,globals,layer,editable,open)
     end
     if visual then
         im.SetCursorScreenPos({x,y})
-        im.Dummy({4*w+2*gap+between,3*h+2*gap})
+        im.Dummy({4*w+2*gap+between,padHeight})
     end
 end
 return pad

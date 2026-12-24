@@ -138,6 +138,30 @@ local function CheckBox(text, member)
     end
 end
 
+local function offsetRow(label, group)
+    local xKey, yKey = group .. 'OffsetX', group .. 'OffsetY'
+    local x, y = { gSettings[xKey] or 0 }, { gSettings[yKey] or 0 }
+    imgui.AlignTextToFramePadding()
+    imgui.TextUnformatted(label)
+    imgui.SameLine(imgui.CalcTextSize('Face buttons') + 24)
+    imgui.TextUnformatted('X')
+    imgui.SameLine()
+    imgui.SetNextItemWidth(106)
+    local changedX = imgui.InputInt('##' .. xKey, x, 1, 5)
+    imgui.SameLine()
+    imgui.TextUnformatted('Y')
+    imgui.SameLine()
+    imgui.SetNextItemWidth(106)
+    local changedY = imgui.InputInt('##' .. yKey, y, 1, 5)
+    imgui.SameLine()
+    local reset = imgui.Button('Reset##' .. group .. 'Offsets')
+    if reset or changedX or changedY then
+        gSettings[xKey] = reset and 0 or x[1]
+        gSettings[yKey] = reset and 0 or y[1]
+        settings.save()
+    end
+end
+
 local function ControllerBindingCombo(member, helpText)
     imgui.TextColored(header, member);
     local controls = gSettings.Controls[gSettings.Controller];
@@ -284,6 +308,14 @@ function exposed:Render()
                         end
                     end
                     imgui.ShowHelp('Applies the selected layout to your double display.', true);
+                    imgui.Spacing()
+                    imgui.Separator()
+                    imgui.TextColored(header, 'Offsets')
+                    imgui.TextWrapped('Move the center graphics on both Classic layouts. Positive X moves right and positive Y moves down, in pixels.')
+                    offsetRow('D-pad', 'Dpad')
+                    offsetRow('Face buttons', 'Buttons')
+                    imgui.Spacing()
+                    imgui.Separator()
                     imgui.TextColored(header, 'Layout Files');
                     if (imgui.Button('Refresh')) then
                         GetLayouts();

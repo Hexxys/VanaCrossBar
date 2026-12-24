@@ -242,23 +242,27 @@ assert(single.LastRenderState == nil);
 local classic = dofile('resources/layouts/classic.lua')
 single.Layout, double.Layout = classic.Single, classic.Double
 local tx = { Rect={right=32,bottom=32}, Scale={x=1.25,y=1.25} }
-local lit, sprites, centers
+local lit, sprites, centers, circles, spritePos
 for _,display in ipairs({single,double}) do
     display.Layout.Textures = { Dpad=tx, Buttons=tx }
-    display.Sprite.Draw = function() sprites=sprites+1 end
+    display.Sprite.Draw = function(_,_,_,_,_,_,pos)
+        sprites=sprites+1
+        spritePos[sprites]={pos.x,pos.y}
+    end
 end
 local ui=package.loaded.imgui
 local draw=setmetatable({}, {__index=function() return noop end})
 function ui.GetBackgroundDrawList() centers=centers+1; return draw end
 function ui.GetColorU32(c) return c end
 function draw:AddCircleFilled(p,r,c)
+    circles[#circles+1]=p
     if c[1]>0.9 then table.insert(lit,p) end
 end
 function draw:AddRectFilled(a,b,c)
     if c[1]>0.9 then table.insert(lit,{(a[1]+b[1])/2,(a[2]+b[2])/2}) end
 end
 local function frame(count,expected)
-    lit,sprites,centers={},0,0
+    lit,sprites,centers,circles,spritePos={},0,0,{},{}
     events.d3d_present()
     assert(centers==count and #lit==expected)
 end
@@ -275,17 +279,60 @@ for k,v in pairs(xbox.Defaults) do gSettings.Controls.xbox[k]=v end
 gSettings.ShowControllerFeedback=true
 gController:ResetTapChains()
 local lt,rt,up,a=32,33,0,12
+-- Xbox draws one D-pad disc followed by the four face buttons per bank.
+local function checkBanks(first,last,dx,dy,bx,by)
+    assert(#circles==(last-first+1)*5)
+    for bank=first,last do
+        local i=(bank-first)*5
+        local x=388*bank
+        assert(circles[i+1][1]==x+80+dx and circles[i+1][2]==77+dy)
+        assert(circles[i+2][1]==x+254+bx and circles[i+4][1]==x+254+bx)
+        assert(circles[i+3][2]==77+by and circles[i+5][2]==77+by)
+    end
+end
+-- Old settings and explicit zeros both preserve the original layout.
+gSettings.ShowName=false
 frame(4,0)
+checkBanks(0,1,0,0,0,0)
+gSettings.ShowName=true
+frame(4,0)
+checkBanks(0,1,0,0,0,0)
+gSettings.DpadOffsetX,gSettings.DpadOffsetY=-3,4
+gSettings.ButtonsOffsetX,gSettings.ButtonsOffsetY=5,-2
+local position=require('buttonglyphs').hudPosition
+local pos={}
+local graphic={ControllerGraphic=true,Texture='Dpad',OffsetX=90,OffsetY=85.5}
+position(graphic,{50,30},pos)
+assert(pos.x==137 and pos.y==119.5)
+graphic.ControllerGraphic=nil
+position(graphic,{50,30},pos)
+assert(pos.x==140 and pos.y==115.5)
+frame(4,0)
+checkBanks(0,1,-3,4,5,-2)
+gConfigGUI.ForceDisplay=single
+frame(2,0)
+checkBanks(0,0,-3,4,5,-2)
+gConfigGUI.ForceDisplay=nil
+gSettings.ShowControllerFeedback=false
+frame(0,0)
+assert(sprites==4)
+for i,p in ipairs(spritePos) do
+    local o=classic.Double.FixedObjects[i]
+    local pad=o.Texture=='Dpad'
+    assert(p[1]==o.OffsetX+(pad and -3 or 5) and p[2]==o.OffsetY+(pad and 4 or -2))
+end
+gSettings.ShowControllerFeedback=true
 input(lt,true);input(up,true)
 frame(4,1)
-assert(activated=='LT:1' and lit[1][1]==80 and lit[1][2]<77)
+assert(activated=='LT:1' and lit[1][1]==77 and lit[1][2]<81)
 now=now+2
 frame(4,1) -- Holds persist independently of action flash duration.
 input(a,true)
 frame(4,2)
+checkBanks(0,1,-3,4,5,-2)
 input(up,false)
 frame(4,1)
-assert(lit[1][1]==254 and lit[1][2]>77)
+assert(lit[1][1]==259 and lit[1][2]>75)
 gConfigGUI.ForceDisplay=single
 frame(2,0)
 gConfigGUI.ForceDisplay=nil
@@ -301,7 +348,8 @@ gSettings.LTRTMode='HalfDouble'
 gSettings.Controls.xbox.Macro1,gSettings.Controls.xbox.Macro3='Dpad_Down','Dpad_Up'
 input(up,true)
 frame(2,1)
-assert(activated=='RT:3' and lit[1][1]==468 and lit[1][2]<77)
+checkBanks(1,1,-3,4,5,-2)
+assert(activated=='RT:3' and lit[1][1]==465 and lit[1][2]<81)
 gSettings.ShowControllerFeedback=false
 frame(0,0)
 assert(sprites==2)
@@ -314,6 +362,10 @@ input(up,false)
 frame(2,0)
 input(lt,false)
 frame(4,0)
+gSettings.DpadOffsetX,gSettings.DpadOffsetY=0,0
+gSettings.ButtonsOffsetX,gSettings.ButtonsOffsetY=0,0
+frame(4,0)
+checkBanks(0,1,0,0,0,0)
 -- The DualSense reports a single hat value, including transitions between
 -- directions without returning to neutral. Test the real DirectInput path.
 local ps=dofile('resources/controllers/dualsense.lua')

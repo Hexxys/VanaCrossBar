@@ -57,6 +57,10 @@ local function dirty()
     d.dirty=true
     d.notice=nil
 end
+local function bindingChanged(globalsChanged)
+    if globalsChanged then d.globalsDirty=true end
+    dirty()
+end
 local function load(job)
     local current,s,_,globals=gBindings:Current()
     local draft=gBindings:Draft(job)
@@ -112,7 +116,7 @@ local function ordered(id,items,selected,label,rows)
     return selected
 end
 
-local function preview(job,page,editable)
+local function preview(page,editable)
     im.AlignTextToFramePadding()
     text('Trigger layer'); line()
     im.SetNextItemWidth(140)
@@ -136,17 +140,18 @@ local function preview(job,page,editable)
         end
         if active then im.PopStyleColor() end
     end
-    local hint=editable and 'Click to edit' or 'Preview only'
+    local clip=editable and gBindings.copiedBinding
+    local recent=clip and os.clock()-clip.when<2
+    local hint=recent and (clip.cut and 'Binding cut' or 'Binding copied')
+        or editable and 'Right-click for actions' or 'Preview only'
     inlineIfFits(im.CalcTextSize(hint)+36)
-    im.TextColored(quiet,hint)
-    im.ShowHelp('Hover for details. An asterisk marks adaptive bindings. Set by shows where a binding is saved.')
+    im.TextColored(recent and mint or quiet,hint)
+    local help='Hover for details. An asterisk marks adaptive bindings. Set by shows where a binding is saved.'
+    im.ShowHelp(editable and 'Click to edit. Right-click to cut, copy, paste or remove a binding. Save a cut before switching jobs. '..help or help)
     im.Spacing()
-    buttons.render(job,page,d.globals,d.layer,editable,function(i,slot)
-        gBindingGUI:EditPalette(d.layer,i,slot,d.abbr..' / '..page.Name,function(globalsChanged)
-            if globalsChanged then d.globalsDirty=true end
-            dirty()
-        end,job.Palettes)
-    end)
+    buttons.render(d,page,editable,function(i,slot)
+        gBindingGUI:EditPalette(d.layer,i,slot,d.abbr..' / '..page.Name,bindingChanged,d.job.Palettes)
+    end,bindingChanged)
 end
 
 local function pageActions(job,p)
@@ -247,7 +252,7 @@ local function pages(job)
     wrapped(label..'    '..order)
     if cfg.On then im.TextColored(quiet,'The automatic choice is always first in the controller order.') end
     sep()
-    preview(job,p,true)
+    preview(p,true)
 end
 
 local fields={}
@@ -546,7 +551,7 @@ local function test(job,live)
         wrapped(summary(r))
     end
     if index==0 then text('No rule matched. Using the starting palette.') end
-    if target then sep(); preview(job,P.find(job,target),false) end
+    if target then sep(); preview(P.find(job,target),false) end
 end
 
 function M.render(tab)

@@ -183,7 +183,8 @@ end
 function ui.GetWindowDrawList() return draw end
 function ui.GetCursorScreenPos() return 0,0 end
 function ui.SetCursorScreenPos(pos) cursor=pos end
-function ui.GetContentRegionAvail() return width,350 end
+local remaining=350
+function ui.GetContentRegionAvail() return width,remaining end
 function ui.GetFrameHeightWithSpacing() return 30 end
 function ui.GetTextLineHeight() return 13 end
 function ui.CalcTextSize(t) return #t*7,13 end
@@ -244,6 +245,23 @@ for i,axis in ipairs({{0,-1},{1,0},{0,1},{-1,0}}) do
         assert((p[1]-(minX+maxX)/2)*axis[1]+(p[2]-(minY+maxY)/2)*axis[2]>0)
     end
 end
+-- Both diamonds have the same margins, within one pixel for odd space.
+local function checkPadMargins()
+    for _,first in ipairs({1,5}) do
+        local top=tiles['##slot'..first][2]
+        local bottom=remaining-tiles['##slot'..(first+2)][2]-tileSize[2]
+        assert(top>0 and bottom>=top and bottom-top<=1)
+    end
+end
+checkPadMargins()
+remaining=301
+click()
+checkPadMargins()
+remaining=120
+click()
+eq(tiles['##slot1'][2],0)
+eq(tiles['##slot5'][2],0)
+remaining=350
 local large=children.viewPalettes
 package.loaded.scaling.window={w=800,h=600}
 width=496
@@ -434,5 +452,236 @@ assert(not reloaded.layers[2]['LT:1'] and not reloaded.layers[3]['LT:1'])
 B:Select('Util')
 local ok=pcall(function() B:SaveSlot(reloaded,3,roll) end)
 assert(not ok and B:ActiveSlot('LT:1').source==1)
+-- Right-click edits the selected draft, never the live bindings or Test preview.
+local popup,inside,editorKey
+function ui.BeginPopupContextItem(id)
+    if popup and id==popup then
+        assert(not inside)
+        inside=true
+        return true
+    end
+end
+function ui.EndPopup() assert(inside);inside=false end
+function ui.MenuItem(name) assert(inside);return ui.Button(name) end
+function gBindingGUI:EditPalette(layer,i,slot)
+    assert(not inside)
+    editorKey=slot.key
+end
+local function menu(action,slot)
+    popup,seen,editorKey='actions##'..(slot or 'LT:1/Util'),{},nil
+    click(action)
+    assert(not inside)
+    popup=nil
+end
+local jobRoll=P.copy(roll)
+jobRoll.Label='Chaos Roll'
+assert(B:BindJob('LT:1',jobRoll))
+assert(B:BindPalette('LT:1',{ActionType='Adaptive',Entries={roll,jobRoll}}))
+click('Visual')
+menu('Edit...')
+eq(editorKey,'LT:1')
+assert(not require('palettegui').busy())
+menu('Remove from Palette')
+assert(seen['This palette only'] and seen['After removal    Chaos Roll (Job)'])
+assert(seen['Removes the entire adaptive stack'])
+assert(not editorKey and require('palettegui').busy())
+eq(#B:ActiveSlot('LT:1').binding.Entries,2)
+click('Discard')
+-- Editing Util while Base is active must only clear the Util override.
+B:Select('Base')
+menu('Remove from Palette')
+click('Save job')
+eq(select(2,B:Current()).active,'Base')
+B:Select('Util')
+eq(B:ActiveSlot('LT:1').source,2)
+click('List')
+menu('Remove from Job')
+assert(seen['Shared by palettes on this job'] and seen["After removal    Hunter's Roll (Global)"])
+eq(B:ActiveSlot('LT:1').source,2)
+click('Save job')
+eq(B:ActiveSlot('LT:1').source,1)
+menu('Remove from Global')
+assert(seen['Shared across all jobs'] and seen['After removal    Empty'])
+assert(seen['Save job + global'])
+eq(B:ActiveSlot('LT:1').source,1)
+click('Discard')
+menu('Remove from Global')
+click('Save job + global')
+assert(not B:ActiveSlot('LT:1').binding)
+menu('Bind...')
+eq(editorKey,'LT:1')
+assert(not seen['Remove from Palette'] and not seen['Remove from Job'] and not seen['Remove from Global'])
+assert(not require('palettegui').busy())
+click('Test')
+local contextItem=ui.BeginPopupContextItem
+ui.BeginPopupContextItem=function() error('Test must stay read-only') end
+click()
+ui.BeginPopupContextItem=contextItem
+B:LoadDefaults('Test',100,1)
+assert(not B:ActiveSlot('LT:1').binding)
+B:LoadDefaults('Test',100,15)
+B:Select('Util')
+assert(not B:ActiveSlot('LT:1').binding)
+-- Copy snapshots the full adaptive stack, even from a shared binding.
+-- Paste creates an independent entry in the selected palette each time.
+local function choose(id,value)
+    ui.BeginCombo=function(name) return name==id end
+    click(value)
+    ui.BeginCombo=noop
+end
+local submenu=false
+function ui.BeginMenu(label)
+    assert(inside and label=='Paste' and not submenu)
+    submenu=true
+    return true
+end
+function ui.EndMenu() assert(submenu);submenu=false end
+local item={ActionType='Item',Id=17040,Image='ITEM:17040',Label='Warp Cudgel',
+    Macro={'/item "Warp Cudgel" <me>'},EquipFirst=true,Fallback={Recast=true,Missing=false}}
+local stack={ActionType='Adaptive',FixedDisplay=true,Entries={item,P.copy(roll)}}
+assert(B:BindGlobal('LT:2',stack))
+assert(B:BindJob('LT:3',P.copy(jobRoll)))
+assert(B:BindPalette('LT:4',P.copy(roll)))
+click('My palettes')
+click('Visual')
+menu(nil,'LT:1/Util')
+assert(not seen.Copy and seen.Paste and not B.copiedBinding)
+local beforeCopy=B.revision
+menu('Copy','LT:2/Util')
+eq(beforeCopy,B.revision)
+assert(not require('palettegui').busy() and not B.copiedBinding.value.Scope)
+local originalMacro=item.Macro[1]
+item.Macro[1]='/echo modified source'
+menu('Paste','LT:3/Util')
+assert(seen['Copied    Adaptive / Warp Cudgel'] and seen['SMN / Util / LB + D-pad Right'])
+assert(seen['Overrides Job on this palette only'] and not seen['Save job + global'])
+eq(B:ActiveSlot('LT:3').source,2)
+click('Discard')
+eq(B:ActiveSlot('LT:3').source,2)
+menu('Paste','LT:3/Util')
+menu('Paste','LT:1/Util')
+click('Save job')
+local first,second=B:ActiveSlot('LT:1').binding,B:ActiveSlot('LT:3').binding
+assert(first.FixedDisplay and first.Entries[1].EquipFirst and first.Entries[1].Fallback.Recast)
+eq(first.Entries[1].Fallback.Missing,false)
+eq(first.Entries[2].Label,roll.Label)
+eq(first.Entries[1].Macro[1],originalMacro)
+first.Entries[1].Macro[1]='/echo changed copy'
+eq(second.Entries[1].Macro[1],originalMacro)
+eq(B:ActiveSlot('LT:3').layers[2]['LT:3'].Label,jobRoll.Label)
+menu(nil,'LT:4/Util')
+assert(seen["Current    Hunter's Roll"] and seen['New    Adaptive / Warp Cudgel'])
+assert(not submenu and seen['Replace binding'] and not require('palettegui').busy())
+menu('Replace binding','LT:4/Util')
+eq(B:ActiveSlot('LT:4').binding.Label,roll.Label)
+click('Save job')
+eq(B:ActiveSlot('LT:4').binding.Entries[1].Macro[1],originalMacro)
+click('List')
+click('1. Base    0 bindings    Starting palette###row')
+menu('Paste','LT:2/Base')
+assert(seen['Overrides Global on this palette only'])
+click('Save job')
+eq(B:Draft('SMN').Palettes[1].Bindings['LT:2'].Entries[1].Macro[1],originalMacro)
+eq(B:ActiveSlot('LT:2').source,1)
+-- Switch the job being edited, then load that job in game.
+choose('##job','WAR')
+choose('##layer','RT##layer2')
+menu('Paste','RT:6/Base')
+click('Save job')
+eq(B:Current(),'SMN')
+B:LoadDefaults('Test',100,1)
+local pasted=B:ActiveSlot('RT:6')
+eq(pasted.source,3)
+eq(pasted.binding.Entries[1].Macro[1],originalMacro)
+assert(pasted.binding.Entries[1].EquipFirst and pasted.binding.FixedDisplay)
+click()
+menu('Paste','LT:5/Base')
+click('Discard')
+assert(not B:ActiveSlot('LT:5').binding)
+-- A new copy replaces the clipboard without changing the shared source.
+assert(B:BindJob('LT:7',P.copy(roll)))
+menu('Copy','LT:7/Base')
+assert(not require('palettegui').busy())
+menu('Paste','LT:8/Base')
+click('Save job')
+local simple=B:ActiveSlot('LT:8')
+eq(simple.source,3)
+eq(simple.binding.Label,roll.Label)
+eq(simple.binding.Macro[1],roll.Macro[1])
+eq(B:ActiveSlot('LT:7').source,2)
+-- A cut only changes the draft. Declining an overwrite and discarding
+-- preserves both original slots, and the clipboard can still be pasted.
+click('Visual')
+menu(nil,'LT:5/Base')
+assert(not seen['Cut from Palette'] and not seen['Cut from Job'] and not seen['Cut from Global'])
+assert(B:BindPalette('LT:7',P.copy(pasted.binding)))
+menu('Cut from Palette','LT:7/Base')
+assert(require('palettegui').busy() and seen["After removal    Hunter's Roll (Job)"])
+eq(B:ActiveSlot('LT:7').source,3)
+menu(nil,'LT:8/Base')
+assert(seen['Cut    Adaptive / Warp Cudgel'] and seen['Replace binding'])
+click('Discard')
+eq(B:ActiveSlot('LT:7').binding.Entries[1].Macro[1],originalMacro)
+eq(B:ActiveSlot('LT:8').binding.Label,roll.Label)
+assert(B.copiedBinding.value.FixedDisplay)
+menu('Cut from Palette','LT:7/Base')
+menu('Replace binding','LT:8/Base')
+click('Save job')
+eq(B:ActiveSlot('LT:7').source,2)
+eq(B:ActiveSlot('LT:8').binding.Entries[1].Macro[1],originalMacro)
+-- Cut a shared Job binding and move to another job after saving.
+click('List')
+menu('Cut from Job','LT:7/Base')
+assert(seen['Shared by palettes on this job'])
+click('Save job')
+assert(not B:ActiveSlot('LT:7').binding)
+choose('##job','SMN')
+menu('Paste','LT:5/Base')
+assert(seen["Cut    Hunter's Roll"])
+click('Save job')
+eq(B:Draft('SMN').Palettes[1].Bindings['LT:5'].Label,roll.Label)
+assert(not B:Draft('WAR').Default['LT:7'])
+-- A global cut requires a combined save, even when pasted locally.
+choose('##job','WAR')
+assert(B:BindGlobal('LT:5',P.copy(roll)))
+menu('Cut from Global','LT:5/Base')
+assert(seen['Shared across all jobs'] and seen['Save job + global'])
+menu('Paste','LT:4/Base')
+click('Save job + global')
+B:LoadDefaults('Test',100,1)
+assert(not B:ActiveSlot('LT:5').binding)
+eq(B:ActiveSlot('LT:4').source,3)
+eq(B:ActiveSlot('LT:4').binding.Label,roll.Label)
+B:LoadDefaults('Other',101,1)
+menu(nil,'LT:5/Base')
+assert(not B.copiedBinding and not seen["Cut    Hunter's Roll"])
+-- Layout offsets save immediately and Reset affects just one graphic.
+gSingleDisplay,gDoubleDisplay={Valid=true},{Valid=true}
+local edits={}
+function ui.InputInt(id,value,step)
+    assert(step==1)
+    seen[id]=value[1]
+    if edits[id] then value[1]=edits[id];return true end
+end
+local saves=viewSaves
+click('Layouts')
+assert(seen.Offsets and seen['D-pad'] and seen['Face buttons'])
+eq(seen['##DpadOffsetY'],0);eq(seen['##ButtonsOffsetX'],0)
+eq(viewSaves,saves)
+edits={['##DpadOffsetX']=-3,['##DpadOffsetY']=4,['##ButtonsOffsetX']=5,['##ButtonsOffsetY']=-2}
+click()
+edits={}
+eq(viewSaves,saves+2)
+eq(gSettings.DpadOffsetX,-3);eq(gSettings.DpadOffsetY,4)
+click('Reset##DpadOffsets')
+eq(gSettings.DpadOffsetX,0);eq(gSettings.DpadOffsetY,0)
+eq(gSettings.ButtonsOffsetX,5);eq(gSettings.ButtonsOffsetY,-2)
+click('Reset##ButtonsOffsets')
+eq(gSettings.ButtonsOffsetX,0);eq(gSettings.ButtonsOffsetY,0)
+eq(viewSaves,saves+4)
+print('Independent HUD offsets, immediate save and reset passed.')
+print('Cut, discard, replacement, shared scopes and cross-job moves passed.')
+print('Copy and paste across views, palettes, layers and jobs passed.')
+print('Visual and list context menus, removal, inheritance, discard and persistence passed.')
 print('Controller diagrams, remaps, scope moves, discard, save and reload passed.')
 print('Rules, simulation, transitions, commands, drafts, presets, live status and controller order passed.')

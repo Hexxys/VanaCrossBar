@@ -160,6 +160,20 @@ local function faceButton(draw,style,name,x,y,r,pressed)
     end
 end
 
+-- Apply pixel adjustments after layout scaling. Both the controller feedback
+-- and the original sprite use this position, independent of macro hitboxes.
+function icons.hudPosition(object,origin,pos)
+    local x,y=origin[1]+object.OffsetX,origin[2]+object.OffsetY
+    if object.ControllerGraphic then
+        if object.Texture=='Dpad' then
+            x,y=x+(gSettings.DpadOffsetX or 0),y+(gSettings.DpadOffsetY or 0)
+        elseif object.Texture=='Buttons' then
+            x,y=x+(gSettings.ButtonsOffsetX or 0),y+(gSettings.ButtonsOffsetY or 0)
+        end
+    end
+    pos.x,pos.y=x,y
+end
+
 -- Only replace centers explicitly marked by a layout. Use the prepared
 -- sprite dimensions so scaling and dragging match the surrounding slots.
 local faceSlots={'Macro5','Macro6','Macro7','Macro8'}
