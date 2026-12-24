@@ -205,7 +205,7 @@ local function GetDefaultPosition(layout)
 end
 
 --Create exports..
-local Initializer = {};
+local Initializer = { SettingsDefaults = defaultSettings };
 
 function Initializer:ApplyController()
     gController:SetLayout(gSettings.Controller);

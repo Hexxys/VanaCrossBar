@@ -3,7 +3,7 @@ local Combos = require('combos');
 local header = {0.42,0.93,0.82,1}
 local state
 local palettes=require('palettegui')
-local sections={'Palettes','Switching','Test','Layouts','Components','Behavior','Controller','Binding','About'}
+local sections={'Palettes','Switching','Test','Layouts','Components','Behavior','Controller','Binding','Import / Export','About'}
 local function sidebar(height)
     imgui.PushStyleVar(ImGuiStyleVar_ItemSpacing,{10,8})
     imgui.BeginChild('navigation',{158,height},ImGuiChildFlags_Borders)
@@ -15,6 +15,7 @@ local function sidebar(height)
         local label=name=='Binding' and 'Button map' or name=='Palettes' and 'My palettes' or name
         if imgui.Selectable(label,state.Section==name) and name~=state.Section then
             if state.DragTarget then state.DragTarget.AllowDrag=false; state.DragTarget=nil end
+            if state.Section=='Import / Export' then require('profilegui').reset() end
             state.Section=name
         end
     end
@@ -196,6 +197,11 @@ function exposed:Render()
                 imgui.PushStyleVar(ImGuiStyleVar_FrameRounding,4)
                 palettes.render(state.Section)
                 imgui.PopStyleVar(3)
+            elseif state.Section=='Import / Export' then
+                require('profilegui').render(palettes.busy(),function()
+                    GetControllers()
+                    GetLayouts()
+                end)
             elseif state.Section=='About' then
                 imgui.TextColored(header,'VanaCrossBar  '..addon.version)
                 imgui.Text('Thorny + Hexxys')
@@ -502,6 +508,7 @@ function exposed:Editing()
 end
 
 function exposed:Show(section)
+    if state.Section=='Import / Export' then require('profilegui').reset() end
     GetControllers();
     GetLayouts();
     state.Section=section or state.Section or 'Layouts'
