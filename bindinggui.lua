@@ -11,6 +11,7 @@ local Emotes = require('vcbemotes');
 local Commands = require('commandactions');
 local EquipFirst = require('equipfirst');
 local Beast = require('callbeast');
+local Ammo = require('petammo');
 local header = { 1.0, 0.75, 0.55, 1.0 };
 local activeHeader = { 0.5, 1.0, 0.5, 1.0 };
 local state = { IsOpen={ false } };
@@ -209,17 +210,20 @@ local function LoadActions(kind, selectedId)
     if not selectedId then Update.Action(); end
 end
 
-local function BuildPets(selected)
-    local labels, pets = { 'Use equipped jug' }, { false };
+local function BuildPets(ability, selected)
+    local reward = ability == Ammo.reward;
+    local labels, pets = { reward and 'Use equipped food' or 'Use equipped jug' }, { false };
+    state.PetAbility = ability;
+    if reward then
+        labels[2], pets[2] = Ammo.highest.name, Ammo.highest;
+    end
     local job = {};
     if not Adaptive.Context(job) then job = require('state.player'):GetJobData(); end
-    local index = 1;
-    state.PetLevels = {};
-    for _,pet in ipairs(Beast.pets) do
-        local res = Beast.resource(pet.id);
-        if res then state.PetLevels[pet.id] = res.Level; end
+    local index = reward and selected == 'highest' and 2 or 1;
+    for _,pet in ipairs(reward and Ammo.foods or Beast.pets) do
+        local res = Ammo.resource(pet.id);
         if selected == pet.id or state.ShowAll
-            or (res and job and not Beast.blocked(res, job) and Beast.count(pet.id) > 0) then
+            or (res and job and not Ammo.blocked(res, job) and Ammo.count(pet.id) > 0) then
             labels[#labels+1] = pet.name;
             pets[#pets+1] = pet;
             if selected == pet.id then index = #labels; end
@@ -232,21 +236,51 @@ end
 Update.Pet = function()
     local pet = state.Pets[state.Indices.Pet];
     if pet then
-        if not state.JugId then state.ManualLabel = state.MacroLabel; end
-        state.JugId, state.MacroLabel = pet.id, { pet.label };
+        if not state.PetChoice then state.ManualLabel = state.MacroLabel; end
+        state.PetChoice, state.MacroLabel = pet.id, { pet.label };
     else
-        state.JugId, state.MacroLabel = nil, state.ManualLabel or { 'Call Beast' };
+        state.PetChoice, state.MacroLabel = nil, state.ManualLabel or { state.PetAbility == Ammo.reward and 'Reward' or 'Call Beast' };
     end
     state.Fresh = false;
 end
 
+local function FoodPreview()
+    if not state.PetChoice then
+        imgui.TextWrapped('Use the food in Ammo. Choose Show all to see every tier.');
+        return;
+    end
+    local ctx = {};
+    local automatic = state.PetChoice == 'highest';
+    imgui.TextColored(header, 'On press');
+    if automatic then
+        imgui.TextWrapped('Equip the highest usable biscuit in stock, then use Reward.');
+    else
+        imgui.TextWrapped('Equip ' .. Ammo.byId[state.PetChoice].name .. ', then use Reward.');
+    end
+    if not Adaptive.Context(ctx) then
+        imgui.TextDisabled('Waiting for job data.');
+        return;
+    end
+    local res, count, blocked = Ammo.resolve(state.PetChoice, ctx);
+    if res then
+        local food = Ammo.byId[res.Id];
+        imgui.TextUnformatted(string.format('%s  |  Lv. %d  |  x%d', food.label, res.Level, count));
+        if blocked or count == 0 then imgui.TextDisabled('Currently unavailable.'); end
+    else
+        imgui.TextDisabled('No usable food in stock.');
+    end
+    if automatic then imgui.TextWrapped('The default Reward label shows the selected tier.'); end
+end
+
 local function PetPicker()
-    imgui.TextColored(state.SelectedIndex == 4 and activeHeader or header, 'Familiar');
+    local reward = state.PetAbility == Ammo.reward;
+    local title = reward and 'Pet food' or 'Familiar';
+    imgui.TextColored(state.SelectedIndex == 4 and activeHeader or header, title);
     imgui.SetNextItemWidth(-1);
     local labels = state.Combos.Pet;
-    if imgui.BeginCombo('##Familiar', labels[state.Indices.Pet], ImGuiComboFlags_None) then
+    if imgui.BeginCombo('##' .. title, labels[state.Indices.Pet], ImGuiComboFlags_None) then
         imgui.SetNextItemWidth(-1);
-        imgui.InputTextWithHint('##PetSearch', 'Pet, jug or ID', state.PetFilter, 96, 0);
+        imgui.InputTextWithHint('##PetSearch', reward and 'Food or ID' or 'Pet, jug or ID', state.PetFilter, 96, 0);
         local query = state.PetFilter[1]:lower():gsub('[%s%p]', '');
         local matches = 0;
         for i,label in ipairs(labels) do
@@ -264,13 +298,15 @@ local function PetPicker()
     else
         state.PetFilter[1] = '';
     end
-    if state.JugId then
-        local pet = Beast.byId[state.JugId];
-        local level = state.PetLevels[state.JugId];
+    if reward then
+        FoodPreview();
+    elseif state.PetChoice then
+        local pet = Beast.byId[state.PetChoice];
+        local res = Ammo.resource(pet.id);
         imgui.TextColored(header, 'On press');
         imgui.TextWrapped('Equip ' .. pet.jug .. ' in Ammo, then use Call Beast.');
-        if level then
-            imgui.TextDisabled(string.format('BST %d   |   In stock: %d', level, Beast.count(pet.id)));
+        if res then
+            imgui.TextDisabled(string.format('BST %d   |   In stock: %d', res.Level, Ammo.count(pet.id)));
         else
             imgui.TextDisabled('Jug data unavailable.');
         end
@@ -282,7 +318,7 @@ end
 local function RefreshActions(kind)
     local selected = state.ActionResources[state.Indices.Action];
     LoadActions(kind, selected and Catalog.Id(kind, selected));
-    if state.Pets then BuildPets(state.JugId); end
+    if state.Pets then BuildPets(state.PetAbility, state.PetChoice); end
 end
 
 Update.Type = function(kind)
@@ -295,7 +331,7 @@ Update.Type = function(kind)
             actions=state.ActionResources, names=state.Combos.Action, index=state.Indices.Action,
         };
     end
-    state.Pets, state.JugId, state.ManualLabel = nil, nil, nil;
+    state.Pets, state.PetChoice, state.ManualLabel, state.PetAbility = nil, nil, nil, nil;
     state.SelectedIndex = math.min(state.SelectedIndex, 3);
     state.EditorKind = kind;
     state.Fresh = false;
@@ -318,7 +354,7 @@ Update.Type = function(kind)
 end
 
 Update.Action = function(newValue)
-    state.Pets, state.JugId, state.ManualLabel = nil, nil, nil;
+    state.Pets, state.PetChoice, state.ManualLabel, state.PetAbility = nil, nil, nil, nil;
     state.SelectedIndex = math.min(state.SelectedIndex, 3);
     state.Fresh = false;
     local type = state.Combos.Type[state.Indices.Type];
@@ -330,8 +366,8 @@ Update.Action = function(newValue)
 end
 
 Update.Ability = function(index)
-    if state.ActionResources[index].Id == Beast.ability then BuildPets(); end
     local res = state.ActionResources[index];
+    if res.Id == Beast.ability or res.Id == Ammo.reward then BuildPets(res.Id); end
     local name = encoding:ShiftJIS_To_UTF8(res.Name[1]);
     if (bit.band(res.Targets, 0xFC) ~= 0) then
         if (gSettings.DefaultSelectTarget) then
@@ -485,8 +521,10 @@ local function ReadEntry()
     if binding.ActionType == 'Item' and state.EquipFirst and EquipFirst.Supports(bindResource) then
         binding.EquipFirst = true;
     end
-    if binding.ActionType == 'Ability' and binding.Id == Beast.ability and state.JugId then
-        binding.JugId = state.JugId;
+    if binding.ActionType == 'Ability' and binding.Id == Beast.ability and state.PetChoice then
+        binding.JugId = state.PetChoice;
+    elseif binding.ActionType == 'Ability' and binding.Id == Ammo.reward and state.PetChoice then
+        binding.RewardFood = state.PetChoice;
     elseif ((state.CostOverride ~= nil) and (state.CostOverride[1] ~= '')) then
         local ids = T{};
         local compString = string.gsub(state.CostOverride[1], ' ', '');
@@ -519,7 +557,7 @@ local function ReadEntry()
         binding.Label = state.MacroLabel[1];
     end
     -- A managed summon must never degrade to an unguarded /ja on older versions.
-    if binding.JugId or (state.MacroText == nil) then
+    if binding.JugId or binding.RewardFood or (state.MacroText == nil) then
         binding.Macro = T{};
     else
         binding.Macro = T{};
@@ -548,7 +586,7 @@ local function AttemptBind()
     if stack then
         stack.entries[stack.index] = binding or false;
         for i,entry in ipairs(stack.entries) do
-            if not entry or not entry.Macro or (#entry.Macro == 0 and not entry.JugId) then
+            if not entry or not entry.Macro or (#entry.Macro == 0 and not entry.JugId and not entry.RewardFood) then
                 stack.error = 'Choose an action and macro for row ' .. i .. '.';
                 stack.invalidRow = i;
                 return false;
@@ -824,11 +862,12 @@ local function OpenEntry(macroState, macroButton, hotkey, binding, stack, scope)
         end
         state.MacroText = { output };
     end
-    if kind == 'Ability' and binding.Id == Beast.ability then
-        BuildPets(binding.JugId);
-        if binding.JugId and Beast.byId[binding.JugId] then
-            state.JugId = binding.JugId;
-            state.MacroText = { '/ja "Call Beast" <me>' };
+    if kind == 'Ability' and (binding.Id == Beast.ability or binding.Id == Ammo.reward) then
+        local choice = binding.JugId or binding.RewardFood;
+        BuildPets(binding.Id, choice);
+        if Ammo.valid(binding.Id, choice) then
+            state.PetChoice = choice;
+            state.MacroText = { binding.Id == Ammo.reward and '/ja "Reward" <me>' or '/ja "Call Beast" <me>' };
         end
     end
     state.EditorKind = state.Combos.Type[state.Indices.Type];
@@ -916,7 +955,7 @@ local fields = {
     Spell={Job=true,Level=true,Unknown=true,Cost=true,Recast=true,Buff=true},
     Item={Job=true,Level=true,Missing=true,Recast=true},
     Ability={Unknown=true,Cost=true,Recast=true},
-    Familiar={Job=true,Level=true,Unknown=true,Missing=true,Recast=true},
+    PetAmmo={Job=true,Level=true,Unknown=true,Missing=true,Recast=true},
     Weaponskill={Unknown=true,Cost=true},
     Trust={Unknown=true,Cost=true,Recast=true},
     Command={Cost=true}, Macro={Cost=true},
@@ -1016,7 +1055,7 @@ local function PriorityPanel(stack)
         imgui.ShowHelp('Skipping the last row leaves this button unavailable.');
     end
     local kind = state.Combos.Type[state.Indices.Type];
-    if state.JugId then kind = 'Familiar'; end
+    if state.PetChoice then kind = 'PetAmmo'; end
     for _,rule in ipairs(Adaptive.Rules) do
         local key = rule[1];
         local equipmentRule = kind == 'Item' and (key == 'Level' or key == 'Job');
@@ -1105,7 +1144,7 @@ function exposed:Render()
                         imgui.ShowHelp('Equip a ready copy first, then press again after the equip delay to run the macro. For charged items, Cost shows the selected copy\'s remaining charges.');
                     end
                     if state.Pets then PetPicker(); end
-                    if kind ~= 'Command' and not state.JugId then
+                    if kind ~= 'Command' and not state.PetChoice then
                         imgui.TextColored(header, 'Macro');
                         if kind == 'Macro' then
                             imgui.TextDisabled('One command per line.');
@@ -1191,12 +1230,14 @@ function exposed:Render()
                     else
                         imgui.Text('N/A');
                     end
-                    imgui.TextColored(header, state.JugId and 'Jug count' or 'Cost Override');
-                    if not state.JugId then
+                    imgui.TextColored(header, state.PetChoice and (state.PetAbility == Ammo.reward and 'Food count' or 'Jug count') or 'Cost Override');
+                    if not state.PetChoice then
                         imgui.ShowHelp('Enter one item ID or several separated by commas to show their combined count. Equipment includes wardrobes. Other items include temporary items. Actions with fixed costs such as Angon already track their items.');
                     end
-                    if state.JugId then
-                        imgui.TextWrapped('Cost shows your stock of ' .. Beast.byId[state.JugId].jug .. '.');
+                    if state.PetChoice and state.PetAbility == Ammo.reward then
+                        imgui.TextWrapped('Cost shows the remaining count for the selected food tier.');
+                    elseif state.PetChoice then
+                        imgui.TextWrapped('Cost shows your stock of ' .. Beast.byId[state.PetChoice].jug .. '.');
                     elseif (state.CostOverride ~= nil) then
                         imgui.InputText('##MacroCostOverride', state.CostOverride, 256);
                     else

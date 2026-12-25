@@ -640,3 +640,60 @@ edited='/echo no jug'
 frame()
 assert(not saveMacro().JugId)
 print('Call Beast search, controller navigation, Show all and binding persistence passed.')
+
+-- Select a specific food or a policy. Existing manual Reward macros retain their text.
+local beforeReward=resources.GetAbilityById
+function resources:GetAbilityById(id)
+    if id==590 then return {Id=id,Targets=3,Name={'Reward'},RecastTimerId=103} end
+    return beforeReward(self,id)
+end
+function p:KnowsAbility(id) return id==590 or id==597 end
+level=24
+items[17017]={Id=17017,Slots=8,Name={'Pet Food Beta'},Level=24}
+items[17021]={Id=17021,Slots=8,Name={'Pet Food Zeta'},Level=72}
+bag[8]={[2]={Id=17017,Count=4},[4]={Id=17021,Count=1}}
+function invState:GetItemData(id)
+    return {Locations={{Container=8,Index=id==17017 and 2 or 4}}}
+end
+assert(gBindings:BindPalette('LT:5',nil))
+gui:Show(1,5)
+frame('##Action','Reward')
+assert(shown['##Pet food']=='Use equipped food' and macroInput=='/ja "Reward" <me>')
+edited='/echo custom reward';frame()
+frame('##Pet food','Pet Food Zeta')
+frame()
+assert(shown['##Pet food']=='Use equipped food')
+button('BindingDown');button('BindingDown');button('BindingDown');button('BindingNext')
+macroInput=nil;frame()
+assert(shown['##Pet food']=='Highest available' and not macroInput)
+button('BindingPrevious');frame()
+assert(macroInput=='/echo custom reward')
+frame('##Pet food','Highest available')
+frame(nil,'Bind')
+local auto=readPet()
+assert(auto.RewardFood=='highest' and auto.Id==590 and not auto.JugId and #auto.Macro==0)
+gui:Show(1,5);frame()
+assert(shown['##Pet food']=='Highest available')
+frame('##Pet food','Pet Food Beta',nil,'17017')
+frame(nil,'Bind')
+assert(readPet().RewardFood==17017 and readPet().Label=='Beta')
+gui:Show(1,5)
+frame(nil,nil,'Show all')
+frame('##Pet food','Pet Food Zeta',nil,'zeta')
+frame(nil,nil,'Show all');frame(nil,'Bind')
+assert(readPet().RewardFood==17021)
+gui:Show(1,5);frame()
+assert(shown['##Pet food']=='Pet Food Zeta')
+frame('##Pet food','Use equipped food');frame(nil,'Bind')
+assert(not readPet().RewardFood and readPet().Macro[1]=='/ja "Reward" <me>')
+gui:Show(1,5)
+frame('##Pet food','Highest available')
+frame(nil,nil,'Adaptive binding')
+frame(nil,'Bind')
+assert(readPet().Entries[1].RewardFood=='highest')
+gui:Show(1,5)
+frame(nil,nil,'Adaptive binding')
+frame('##Action','Call Beast')
+frame(nil,'Bind')
+assert(not readPet().RewardFood and readPet().Id==597)
+print('Reward controller navigation, stock filters, Show all and saved food modes passed.')

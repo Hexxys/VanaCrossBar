@@ -314,6 +314,74 @@ zoning=0;known[597]=false;run()
 known[597]=true;ammo=17865
 bind(stack(call,cmd));check('Melodia',true);run(summon)
 bind(action('Ability',597,'manual'));run('manual')
+-- Reward follows the synced main level and the stock of the chosen tier.
+local food=require('petammo')
+assert(food.reward==590 and #food.foods==8)
+local bins={[17016]=8,[17017]=2,[17021]=5,[17022]=9}
+function game:GetItemData(id)
+    if bins[id] then return {Locations={{Container=0,Index=id},{Container=8,Index=id},{Container=1,Index=id}}} end
+end
+function game:GetItemTable(bag,id)
+    return {Id=id,Count=bag==0 and math.min(bins[id],1) or bag==8 and math.max(0,bins[id]-1) or 99}
+end
+function game:GetItemById(id)
+    return {Id=id,Slots=8,Jobs=0xFFFFFFFF,Name={food.byId[id].name},Level=(id-17015)*12}
+end
+function game:GetAbilityById(id) return {Id=id,Name={'Reward'},RecastTimerId=103,ManaCost=0,TPCost=0} end
+function game:GetAbilityTimerId(slot) return slot==1 and 103 or 0 end
+function game:GetServerId(i) return i==1 and server or i+1000 end
+function game:GetHPPercent(i) return i==42 and 0 or 75 end
+function game:GetContainerItem() return {Id=ammo,Count=bins[ammo] or 0} end
+local reward=action('Ability',590,'Reward')
+reward.RewardFood,reward.Macro='highest',{}
+local useReward='/ja "Reward" <me>'
+local function preview(tier,n,ready)
+    double:RenderIcon(sprite)
+    assert(double.State.Name==tier and double.State.Cost==tostring(n) and double.State.Ready==ready,
+        double.State.Name..' x'..double.State.Cost..' ready '..tostring(double.State.Ready))
+end
+known[590],pet,cap,ammo=true,5,75,17016
+bind(reward);preview('Zeta',5,true)
+step=function() ammo=17021 end
+run('/equip ammo "Pet Food Zeta"',useReward)
+run(useReward)
+cap=71;preview('Beta',2,true)
+cap=23;preview('Alpha',8,true)
+cap=24;preview('Beta',2,true)
+step=function() ammo=17017 end
+run('/equip ammo "Pet Food Beta"',useReward)
+bins[17017]=0;preview('Alpha',8,true)
+bins[17016]=0;preview('Reward',0,false);run()
+bins[17016]=8
+local fixed=action('Ability',590,'Only Beta')
+fixed.Macro,fixed.RewardFood={},17017
+bind(fixed);preview('Only Beta',0,false);run()
+bins[17017]=2
+cap=23;preview('Only Beta',2,false);run()
+cap=75;preview('Only Beta',2,true);run(useReward)
+pet=0;preview('Only Beta',2,false);run()
+pet=42;preview('Only Beta',2,false);run()
+pet=5;timers.ja=180;preview('Only Beta',2,false);run()
+timers.ja=0
+bind(stack(reward,cmd));preview('Zeta',5,true)
+local swap='/equip ammo "Pet Food Zeta"'
+step=function() pet=6;ammo=17021 end
+run(swap)
+ammo=17016;step=function() cap=24 end
+run(swap)
+cap=75;step=function() ammo=17017 end
+run(swap);assert(msg:find('cancelled'))
+bins[17021]=0;preview('Beta',2,true);run(useReward)
+local fixedDisplay=stack(reward,cmd)
+fixedDisplay.FixedDisplay=true
+bind(fixedDisplay);preview('Reward',2,true)
+bins[17017],bins[17016]=0,0
+bind(stack(fixed,cmd));check('/echo fallback',true)
+reward.Label='Heal'
+bind(reward);bins[17021]=3;preview('Heal',3,true)
+known[590]=false;run()
+bind(action('Ability',590,'manual reward'));run('manual reward')
+print('Reward tiers, inventory and wardrobe counts, level sync, pet changes and guarded activation passed.')
 os.clock,coroutine.sleep=originalClock,originalSleep
 print('Call Beast timing, cancellation, stock, sync and adaptive activation passed.')
 bind(nil);double:RenderIcon(sprite);press(nil)

@@ -57,6 +57,9 @@ local function WriteBinding(writer, depth, hotkey, binding)
     if binding.ActionType == 'Ability' and binding.JugId then
         writer:write(string.format('%sJugId                   = %u,\n', pad2, binding.JugId));
     end
+    if binding.ActionType == 'Ability' and binding.RewardFood then
+        writer:write(string.format('%sRewardFood              = %s,\n', pad2, literal(binding.RewardFood)));
+    end
     if binding.ActionType == 'Item' and binding.EquipFirst then
         writer:write(string.format('%sEquipFirst              = true,\n', pad2));
     end

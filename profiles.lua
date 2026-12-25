@@ -109,6 +109,11 @@ local function action(b,nested)
             and #b.Macro==0 and not b.CostOverride, 'Invalid Call Beast binding.')
     end
     for _,line in ipairs(b.Macro) do assert(stringValue(line),'Invalid macro text.') end
+    if b.RewardFood ~= nil then
+        local Ammo = require('petammo')
+        assert(kind=='Ability' and b.Id==Ammo.reward and Ammo.valid(b.Id,b.RewardFood)
+            and #b.Macro==0 and not b.CostOverride, 'Invalid Reward binding.')
+    end
     if b.CostOverride then
         array(b.CostOverride)
         for _,id in ipairs(b.CostOverride) do assert(number(id,0,65535) and id%1==0,'Invalid item cost.') end

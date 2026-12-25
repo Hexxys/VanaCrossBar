@@ -1,5 +1,5 @@
 local Updater = {};
-local Beast = require('callbeast');
+local Ammo = require('petammo');
 local Adaptive = require('adaptive');
 
 local inventory            = require('state.inventory');
@@ -271,12 +271,9 @@ function Updater:Initialize(element, binding)
     };
     local flourish = flourishes[binding.Id];
 
-    if binding.JugId then
-        self.JugId, self.Jug, self.Context = binding.JugId, Beast.resource(binding.JugId), {};
-        self.CostFunction = function()
-            local count = Beast.count(binding.JugId);
-            return tostring(count), count > 0;
-        end
+    if binding.JugId or binding.RewardFood then
+        self.AmmoChoice, self.Context = binding.JugId or binding.RewardFood, {};
+        self.RewardFood, self.Label = binding.RewardFood, binding.Label;
     elseif (binding.CostOverride) then
         self.CostFunction = ItemCost:bind2(binding.CostOverride);
 
@@ -306,7 +303,24 @@ function Updater:Tick(context)
     --RecastReady will hold number of charges for charged abilities.
     local recastReady, recastDisplay  = self.RecastFunction(self.Resource);
     local abilityAvailable            = player:KnowsAbility(self.Resource.Id);
-    local abilityCostDisplay, costMet = self:CostFunction(recastReady);
+    local abilityCostDisplay, costMet;
+    if self.AmmoChoice then
+        local state = self.State;
+        local valid = context or Adaptive.Context(self.Context);
+        local item, count, blocked;
+        if valid then item, count, blocked = Ammo.resolve(self.AmmoChoice, context or self.Context); end
+        state.Uncertain = not valid or blocked == 'Unknown';
+        state.Blocked = blocked;
+        state.Missing = count == 0;
+        abilityAvailable = abilityAvailable and not state.Uncertain and not blocked;
+        abilityCostDisplay, costMet = tostring(count or 0), item ~= nil and count > 0;
+        if self.RewardFood == 'highest' then
+            state.FoodLabel = self.Label == 'Reward' and item and Ammo.byId[item.Id].label or nil;
+            state.Name = state.FoodLabel or self.Label;
+        end
+    else
+        abilityCostDisplay, costMet = self:CostFunction(recastReady);
+    end
     if (type(recastReady) == 'number') then
         recastReady = (recastReady > 0);
     end
@@ -317,16 +331,19 @@ function Updater:Tick(context)
     self.State.Cost = abilityCostDisplay;
     self.State.Ready = (costMet == true) and (recastReady == true);
     self.State.Recast = recastDisplay;
-    if self.JugId then
-        local valid = self.Jug and (context or Adaptive.Context(self.Context));
-        self.State.Uncertain = not valid;
-        self.State.Blocked = valid and Beast.blocked(self.Jug, context or self.Context) or nil;
-        self.State.Missing = not costMet;
-        self.State.Available = abilityAvailable and not self.State.Uncertain and not self.State.Blocked;
+    if self.AmmoChoice and self.State.Ready then
         local mm = AshitaCore:GetMemoryManager();
-        local entity = valid and mm:GetEntity();
-        self.State.Ready = self.State.Ready and self.State.Available and entity ~= nil
-            and entity:GetPetTargetIndex(mm:GetParty():GetMemberTargetIndex(0)) == 0;
+        local entity = mm:GetEntity();
+        if not abilityAvailable or not entity then
+            self.State.Ready = false;
+        else
+            local me = mm:GetParty():GetMemberTargetIndex(0);
+            if self.RewardFood then
+                self.State.Ready = (Ammo.pet(entity, me) or 0) > 0;
+            else
+                self.State.Ready = entity:GetPetTargetIndex(me) == 0;
+            end
+        end
     end
     self.State.Skillchain = nil;
 end

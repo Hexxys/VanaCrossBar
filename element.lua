@@ -17,15 +17,15 @@ local updaters = {
     ['Weaponskill'] = require('updaters.weaponskill'),
 };
 
-local Beast = require('callbeast');
+local Ammo = require('petammo');
 
 local function SendCommand(command)
     AshitaCore:GetChatManager():QueueCommand(-1, encoding:UTF8_To_ShiftJIS(command));
 end
 
 local function RunMacro(macro)
-    if macro.JugId then
-        return Beast.run(macro.JugId, updaters.Ability.GetRecastTimer, SendCommand);
+    if macro.AmmoChoice then
+        return Ammo.run(macro.Ability, macro.AmmoChoice, updaters.Ability.GetRecastTimer, SendCommand);
     end
     for _,line in ipairs(macro) do
         local command, waitTime;
@@ -93,9 +93,10 @@ function Element:Activate()
     if selected then
         self.Activation = os.clock();
         local macroContainer = T{};
-        if selected.JugId then
-            if selected.ActionType ~= 'Ability' or selected.Id ~= Beast.ability then return; end
-            macroContainer.JugId = selected.JugId;
+        if selected.JugId or selected.RewardFood then
+            if selected.ActionType ~= 'Ability' then return; end
+            macroContainer.Ability = selected.Id;
+            macroContainer.AmmoChoice = selected.JugId or selected.RewardFood;
         else
             local lines = EquipFirst.Macro(selected);
             if selected.ActionType == 'Command' then lines = Commands.macro(lines); end
@@ -103,7 +104,7 @@ function Element:Activate()
                 macroContainer:append(entry);
             end
         end
-        if macroContainer.JugId or #macroContainer > 0 then
+        if macroContainer.AmmoChoice or #macroContainer > 0 then
             if gController then gController.RunningMacros=(gController.RunningMacros or 0)+1 end
             DoMacro:bind1(macroContainer):oncef(0)
         end
@@ -217,7 +218,7 @@ function Element:RenderIcon(sprite)
         if self.Visual ~= visual then self:SetVisual(visual); end
         self.State = active or self.BaseState;
         if active then
-            self.State.Name = visual.Label;
+            self.State.Name = not self.Binding.FixedDisplay and active.FoodLabel or visual.Label;
         else
             self.State.Name, self.State.Cost, self.State.Recast = 'Unavailable', '', '';
             self.State.Available, self.State.Ready, self.State.Skillchain = false, false, nil;

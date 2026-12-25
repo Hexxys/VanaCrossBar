@@ -60,7 +60,7 @@ end
 function Adaptive:Prepare(i, entry)
     local factory = self.updaters[entry.ActionType];
     if not factory or entry.ActionType == 'Empty' or not entry.Macro
-        or (#entry.Macro == 0 and not entry.JugId) then return; end
+        or (#entry.Macro == 0 and not entry.JugId and not entry.RewardFood) then return; end
     local row = {
         State={ Name=entry.Label, Hotkey=self.base.Hotkey, HotkeyLabel=self.base.HotkeyLabel },
         rules=Adaptive.Defaults(entry.Fallback), updater=factory:New(),

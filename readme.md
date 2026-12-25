@@ -10,9 +10,14 @@ VanaCrossBar is an independently maintained continuation of [tCrossBar](https://
 
 ## What's new in 3.5.0
 
+- **Choose pet food for Reward.** Open **Ability > Reward > Pet food**. **Use equipped food** keeps the ordinary editable macro and leaves Ammo alone. **Highest available** checks your current level, inventory and wardrobes each time you press the button. Choose a named biscuit to use only that tier. **Show all** includes tiers you do not own or cannot equip yet.
+- **See what you will spend.** With **Highest available**, the default Reward label displays the chosen tier, such as **Beta**. Enter a different label to keep it fixed. **Cost** shows stock for that tier and **Recast** tracks Reward. The picker previews the choice even before you bind it.
+
 - **Call a familiar by name.** In **My palettes** or Bind Mode, select **Ability** > **Call Beast**. Open **Familiar** and search by pet, jug name or item ID. The picker starts with jugs you have and can equip. Check **Show all** to plan ahead across the 27 listed familiars.
 - **One press equips and calls.** For example, choosing **Lullaby Melodia** equips Singing Herbal Broth in Ammo, checks the slot, then uses Call Beast. If that jug is already equipped, the call goes straight through. The HUD label defaults to **Melodia** and can be edited. Enable **Cost** to see remaining jugs and **Recast** for the shared ability timer.
 - **Keep your existing macro.** The default **Use equipped jug** leaves your manual Call Beast binding unchanged. Selecting a named familiar replaces the macro with a preview and sets the cost automatically. Switch back before saving to recover your manual draft. Use v3.5.0 or newer when transferring named familiar bindings.
+
+For **Highest available** and specific biscuits, VanaCrossBar checks for a live pet and equips the chosen food only if needed. It confirms the exact item before using Reward. If your pet changes or the swap fails, the action stops. Your next press checks stock and level sync again. The selection covers [Reward biscuits](https://ffxi.gamerescape.com/wiki/Reward) from Alpha through Theta, subject to your client's equipment requirements. Use v3.5.0 or newer to transfer these bindings.
 
 A named call stops if the jug is missing, another pet is active, the ability is unavailable, or the swap cannot be confirmed within two seconds. It never dismisses your pet, retries the call or restores previous ammo. With **Adaptive binding**, you can explicitly list alternative familiars in priority order. The missing item and level rules apply before activation. A failed swap never triggers another row.
 
