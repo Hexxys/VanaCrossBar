@@ -65,7 +65,7 @@ local function load(job)
     local current,s,_,globals=gBindings:Current()
     local draft=gBindings:Draft(job)
     d={abbr=job,job=draft,globals=P.copy(globals),revision=gBindings.revision,layer=1,index=1,rule=1,
-        name={''},filter={''},template=job=='SMN' and 1 or 2}
+        name={''},filter={''},template=job=='SMN' and 1 or job=='BST' and 10 or 2}
     if not draft then return end
     if current==job then d.index=select(2,P.find(draft,s.active)) or 1 end
 end
@@ -259,6 +259,7 @@ local fields={}
 for _,field in ipairs(P.fields) do fields[#fields+1]=P.labels[field] end
 local jobs={'None'}
 for _,job in ipairs(P.jobs) do jobs[#jobs+1]=job end
+local Beast=require('callbeast')
 local defaults={Subjob='WAR',Level=50,SubLevel=20,Engaged=true,Party=2,Alliance=7,Zone=1,Pet=true,Avatar='Garuda'}
 local zones
 local function zoneName(id)
@@ -293,7 +294,7 @@ local function value(field,v)
         im.SetNextItemWidth(126)
         if im.InputText('##name',buf,40) then return buf[1] end
         line()
-        return combo('avatar','List',P.avatars,72)
+        return combo('avatar','List',d.abbr=='BST' and Beast.names or P.avatars,100)
     else
         local pick=combo('bool',v and 'Yes' or 'No',{'Yes','No'},95)
         if pick then return pick=='Yes' end
@@ -317,7 +318,11 @@ local function editConditions(r)
         local pick=combo('field',P.labels[c.Field],fields,145)
         if pick then
             for _,k in ipairs(P.fields) do
-                if P.labels[k]==pick then c.Field,c.Op,c.Value=k,'is',defaults[k]; changed=true end
+                if P.labels[k]==pick then
+                    c.Field,c.Op,c.Value=k,'is',defaults[k]
+                    if k=='Avatar' and d.abbr=='BST' then c.Value='Sheep Familiar' end
+                    changed=true
+                end
             end
         end
         line()
@@ -388,19 +393,25 @@ local function templates(job,ctx)
         if button('Cancel preset') then d.suggestions=nil end
         return
     end
-    local many=d.template<=2
+    local heading=({[1]='Avatar',[2]='Subjob',[9]='Familiar',[10]='Pet family'})[d.template]
+    local many=heading~=nil
     local choices=names(job)
     table.insert(choices,1,'(Skip)')
     if many then
         toggle('Create missing palettes',d,'create')
-        text(d.template==1 and 'Avatar' or 'Subjob'); im.SameLine(190,0); text('Switch to palette')
+        text(heading); im.SameLine(190,0); text('Switch to palette')
         im.BeginChild('mappings',{0,175},ImGuiChildFlags_Borders)
     end
     for i,r in ipairs(d.suggestions) do
         im.PushID('map'..i)
         local c=r.Conditions[1]
         if many then
-            text(c.Value)
+            if d.template==10 then
+                text(r.Suggested)
+                im.ShowHelp(table.concat(Beast.members[r.Suggested],', '))
+            else
+                text(c.Value)
+            end
         elseif d.template==8 then
             text('Match any of '..#r.Conditions..' towns. Edit zones after adding.')
         else
@@ -418,7 +429,9 @@ local function templates(job,ctx)
     end
     if many then im.EndChild() end
     if many then toggle('Skip mapped palettes in Next / Previous',d,'exclude') end
-    if d.template==1 then
+    if d.template==9 or d.template==10 then
+        im.TextWrapped('Matches the listed jug pets by name. Other pets and no pet continue to the next rule.')
+    elseif d.template==1 then
         im.TextWrapped('Without a pet, other rules still apply before the starting palette.')
         toggle('Ignore /tc palette change during automatic switching',d.presetOptions,'IgnoreLegacy')
         im.ShowHelp('Use this if a gear script also changes palettes. This affects the whole job.')
@@ -516,6 +529,7 @@ local function test(job,live)
     if im.Checkbox('Simulate',{d.sim~=nil}) then
         if d.sim then d.sim=nil else
             d.sim=P.copy(defaults)
+            if d.abbr=='BST' then d.sim.Avatar='Sheep Familiar' end
             for _,k in ipairs(P.fields) do if live[k]~=nil then d.sim[k]=live[k] end end
         end
     end

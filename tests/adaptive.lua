@@ -384,6 +384,49 @@ bind(action('Ability',590,'manual reward'));run('manual reward')
 print('Reward tiers, inventory and wardrobe counts, level sync, pet changes and guarded activation passed.')
 os.clock,coroutine.sleep=originalClock,originalSleep
 print('Call Beast timing, cancellation, stock, sync and adaptive activation passed.')
+do
+    local modifier,cost=0,2
+    function game:GetAbilityById(id)
+        return {Id=id,RecastTimerId=102,ManaCost=cost,TPCost=0}
+    end
+    function game:GetAbilityTimerId(slot) return slot==3 and 102 or 0 end
+    function game:GetAbilityCalc2(slot) assert(slot==3);return modifier end
+    local move=action('Pet command',1204,'Sheep Song',{Recast=true})
+    move.Macro={'/pet "Sheep Song" <me>'}
+    known[1204],known[584],pet=true,true,5
+    local function ready(ticks,n,display,usable)
+        timers.ja=ticks
+        check('Sheep Song',usable)
+        assert(double.State.Cost==n and double.State.Recast==display,
+            tostring(double.State.Cost)..' recast '..tostring(double.State.Recast))
+    end
+    bind(move)
+    ready(5400,'0/2','1:00',false)
+    ready(3601,'0/2','31',false)
+    ready(3600,'1/2','30',false)
+    ready(1801,'1/2','1',false)
+    ready(1800,'2/2','',true)
+    ready(0,'3/2','',true)
+    press(move.Macro[1])
+    modifier=-30
+    ready(2400,'1/2','20',false)
+    ready(1200,'2/2','',true)
+    modifier=0
+    bind(stack(move,cmd))
+    timers.ja=3600;check('/echo fallback',true)
+    timers.ja=1800;check('Sheep Song',true)
+    pet=0;check('/echo fallback',true)
+    pet=5;known[1204]=false;check('/echo fallback',true)
+    known[1204]=true
+    move.ActionType='Ability'
+    cost=1;bind(move);ready(3600,'1/1','',true)
+    cost=3;bind(move);ready(3600,'1/3','1:00',false)
+    cost=0;bind(move);ready(3600,'1/2','30',false)
+    bind(action('Pet command',584,'Sic'))
+    check('Sic',false);assert(double.State.Cost=='' and double.State.Recast=='1:00')
+    timers.ja=0;check('Sic',true)
+    print('Ready charge thresholds, modifiers, client overrides, pet loss, adaptive fallback and Sic passed.')
+end
 bind(nil);double:RenderIcon(sprite);press(nil)
 single:Destroy();double:Destroy()
 print('Adaptive levels, costs, recasts, subjobs, inventory, buffs, actions and cross-display activation passed.')

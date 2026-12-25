@@ -10,6 +10,10 @@ VanaCrossBar is an independently maintained continuation of [tCrossBar](https://
 
 ## What's new in 3.5.0
 
+- **Switch palettes by familiar or family.** In **Switching > Add from preset**, choose **Match active familiar** for individual pets or **Match familiar family** to share a palette. The presets cover the 27 Call Beast familiars in 14 groups. Hover over a family's help marker to see its members. Map only the rows you need, choose **Add to list**, then **Save job**.
+- **Bind pet commands.** Choose **Pet command** for Fight, Heel, Stay, Leave, Sic and individual [Ready moves](https://ffxi.gamerescape.com/wiki/Ready). **Available now** uses the character's ability list. Choose a family to plan ahead or **All families** to include client moves outside the jug catalog. Search by name or Ashita ability ID. Family lists can include moves specific to other pets or game versions.
+- **See when each move is usable.** **Cost** shows charges held / needed. At 1/2, **Fade** dims the icon and **Recast** counts down until the second charge. A one-charge move can already light up. Sic uses a regular cooldown. These indicators also work on existing Ability bindings. A custom item cost overrides the charge text.
+
 - **Choose pet food for Reward.** Open **Ability > Reward > Pet food**. **Use equipped food** keeps the ordinary editable macro and leaves Ammo alone. **Highest available** checks your current level, inventory and wardrobes each time you press the button. Choose a named biscuit to use only that tier. **Show all** includes tiers you do not own or cannot equip yet.
 - **See what you will spend.** With **Highest available**, the default Reward label displays the chosen tier, such as **Beta**. Enter a different label to keep it fixed. **Cost** shows stock for that tier and **Recast** tracks Reward. The picker previews the choice even before you bind it.
 
@@ -166,6 +170,12 @@ Choose **Command** in the binding editor and search for a palette name or shortc
 
 ## Making Macros
 To open the binding interface, simply hold both combo keys and both palette swap keys until a small imgui window pops up.  The default configuration for any controller will have these as L1+L2+R1+R2.  Afterward, you can press any macro combination to create a macro for it.  The macro interface itself requires mouse and keyboard for full customization, but has basic controller support.  To use it with a controller, you can navigate between Scope, Action Type, and Action with dpad up/down.  You can change any of these with dpad left/right, and holding the button down will cycle more rapidly.  Pressing your gamepad's confirm button will bind the macro, and your cancel button will return you to the binding interface to select a different macro.  The top button in your 4 button grouping swaps tabs, but controller cannot modify any settings in the appearance tab directly.
+
+### Beastmaster example
+
+Map **Sheep** to a palette and bind **Pet command > Browse > Sheep > Sheep Song** there. In **Test**, enable **Simulate** and set **Pet present** to **Yes**. Both **Sheep Familiar** and **Lullaby Melodia** should select it. If Melodia needs her own palette, put her individual rule above Sheep. The first matching rule wins. The generated rules compare pet names, so use a custom **Pet name** rule for unlisted pets.
+
+Fight uses your target or opens an NPC targeting cursor with **Default To &lt;st&gt;**. Ready commands use your pet's target where applicable. You can edit the generated macro. For adaptive bindings, enable **On cooldown** to skip a move until it has enough charges. Availability follows the client without a fixed unlock level. Charge costs use client data first, with standard values for older moves if missing. An unknown cost displays a question mark. Use v3.5.0 or newer to transfer Pet command bindings.
 
 ### Command or Macro
 

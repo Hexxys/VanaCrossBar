@@ -1,4 +1,5 @@
 -- Pure palette selection. The live controller and the simulator use the same rules.
+local Beast = require('callbeast')
 local P = {}
 P.fields = {'Subjob','Level','SubLevel','Engaged','Party','Alliance','Zone','Pet','Avatar'}
 P.labels = {Subjob='Subjob',Level='Effective level',SubLevel='Subjob level',Engaged='Engaged',
@@ -7,7 +8,8 @@ P.numeric = {Level=true,SubLevel=true,Party=true,Alliance=true}
 P.avatars = {'Carbuncle','Ifrit','Shiva','Garuda','Titan','Ramuh','Leviathan','Fenrir','Diabolos',
     'Fire Spirit','Ice Spirit','Air Spirit','Earth Spirit','Thunder Spirit','Water Spirit','Light Spirit','Dark Spirit'}
 P.jobs = {'WAR','MNK','WHM','BLM','RDM','THF','PLD','DRK','BST','BRD','RNG','SAM','NIN','DRG','SMN','BLU','COR','PUP','DNC','SCH','GEO','RUN'}
-P.templates = {'Match active avatar','Match subjob','Combat','Level sync','Party','Current zone','Pet present','Town and field'}
+P.templates = {'Match active avatar','Match subjob','Combat','Level sync','Party','Current zone','Pet present','Town and field',
+    'Match active familiar','Match familiar family'}
 
 function P.copy(t)
     if type(t)~='table' then return t end
@@ -135,7 +137,20 @@ local towns={
 
 function P.suggest(job,template,ctx,zoneName)
     local rules={}
-    if template==1 or template==2 then
+    if template==9 or template==10 then
+        local grouped=template==10
+        for _,key in ipairs(grouped and Beast.families or Beast.names) do
+            local r={Suggested=key,Conditions={}}
+            for _,name in ipairs(grouped and Beast.members[key] or {key}) do
+                table.insert(r.Conditions,{Field='Avatar',Op='is',Value=name})
+            end
+            if #r.Conditions>1 then r.Any=true end
+            for _,page in ipairs(job.Palettes) do
+                if normalize(page.Name)==normalize(key) then r.Target=page.Name; break end
+            end
+            table.insert(rules,r)
+        end
+    elseif template==1 or template==2 then
         local avatar=template==1
         for _,key in ipairs(avatar and P.avatars or P.jobs) do
             local r=P.rule(avatar and 'Avatar' or 'Subjob',key,nil)

@@ -697,3 +697,51 @@ frame('##Action','Call Beast')
 frame(nil,'Bind')
 assert(not readPet().RewardFood and readPet().Id==597)
 print('Reward controller navigation, stock filters, Show all and saved food modes passed.')
+
+-- Known commands, family planning and moves beyond the original jug list.
+local baseAbility=resources.GetAbilityById
+function resources:GetAbilityById(id)
+    local name=({[581]='Fight',[582]='Heel',[584]='Sic',[1201]='Lamb Chop',
+        [1204]='Sheep Song',[1206]='Bubble Curtain',[1310]='Nihility Song'})[id]
+    if not name then return baseAbility(self,id) end
+    return {Id=id,Name={name},Targets=id==581 and 32 or 3,RecastTimerId=id<584 and 101 or 102,
+        ManaCost=id==1310 and 1 or 0}
+end
+function p:KnowsAbility(id) return id==581 or id==582 or id==584 end
+gui:Show(1,5)
+frame('##Action Type','Pet command')
+assert(shown['##Browse']=='Available now' and macroInput=='/pet "Fight" <t>')
+frame('##Action','Sheep Song  (2 charges)')
+assert(macroInput=='/pet "Fight" <t>')
+frame('##Action','Sic')
+assert(macroInput=='/pet "Sic" <me>')
+frame('##Browse','Sheep')
+assert(macroInput=='/pet "Lamb Chop" <me>')
+frame('##Action','Bubble Curtain  (3 charges)')
+assert(macroInput=='/pet "Lamb Chop" <me>')
+frame('##Action','Sheep Song  (2 charges)',nil,'1204')
+assert(macroInput=='/pet "Sheep Song" <me>')
+edited='/echo customized';frame()
+frame(nil,'Bind')
+local savedMove=readPet()
+assert(savedMove.Id==1204 and savedMove.ActionType=='Pet command' and savedMove.Label=='Sheep Song')
+gui:Show(1,5);frame()
+assert(shown['##Browse']=='Sheep' and macroInput=='/echo customized')
+frame('##Browse','All families')
+assert(macroInput=='/echo customized')
+frame('##Browse','Sheep')
+assert(macroInput=='/echo customized')
+button('BindingDown');button('BindingDown');button('BindingDown')
+button('BindingPrevious');frame()
+assert(macroInput=='/pet "Lamb Chop" <me>')
+button('BindingNext');frame()
+assert(macroInput=='/pet "Sheep Song" <me>')
+frame('##Browse','All families')
+frame('##Action','Nihility Song  (1 charge)',nil,'nihility')
+assert(macroInput=='/pet "Nihility Song" <me>')
+gSettings.DefaultSelectTarget=true
+frame('##Action','Fight')
+assert(macroInput=='/pet "Fight" <stnpc>')
+frame(nil,'Bind')
+assert(readPet().Id==581)
+print('Pet command browsing, charge labels, custom macros, controller, targets and saving passed.')

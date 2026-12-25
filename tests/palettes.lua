@@ -12,6 +12,36 @@ local function create()
 end
 local job=create()
 local function eq(a,b) assert(a==b,tostring(a)..' ~= '..tostring(b)) end
+do
+    local bst=P.empty()
+    bst.Palettes[2]={Name='Sheep',Bindings={}}
+    bst.Palettes[3]={Name='LullabyMelodia',Bindings={}}
+    local individual=P.suggest(bst,9,{})
+    local groups=P.suggest(bst,10,{})
+    eq(#individual,27); eq(#groups,14)
+    local rules=bst.Switching.Rules
+    local matched={}
+    for _,r in ipairs(individual) do
+        if r.Target then table.insert(rules,r) end
+    end
+    for _,r in ipairs(groups) do
+        if r.Target then table.insert(rules,r) end
+        for _,c in ipairs(r.Conditions) do
+            assert(not matched[c.Value] and P.match(r,{Avatar=c.Value}))
+            matched[c.Value]=r.Suggested
+        end
+    end
+    for _,r in ipairs(individual) do assert(matched[r.Suggested]) end
+    eq(#rules,2); eq(P.validate(bst),nil)
+    bst.Switching.On=true
+    eq(P.evaluate(bst,{Avatar='LullabyMelodia'}),'LullabyMelodia')
+    eq(P.evaluate(bst,{Avatar='SheepFamiliar'}),'Sheep')
+    table.remove(rules,1)
+    eq(P.evaluate(bst,{Avatar='lullaby_melodia'}),'Sheep')
+    eq(P.evaluate(bst,{Avatar='Wild Sheep'}),'Base')
+    eq(P.evaluate(bst,{Avatar=''}),'Base')
+    eq(P.evaluate(bst,{}),nil)
+end
 eq(P.evaluate(job,{Subjob='BST'}),nil)
 eq(P.evaluate(job,{Subjob='BST',Avatar=''}),'/BST')
 eq(P.evaluate(job,{Subjob='BST',Avatar='Garuda'}),'Garuda')
@@ -350,9 +380,20 @@ click('+ Add from preset')
 click('Cancel preset')
 assert(require('palettegui').busy())
 click('Discard')
--- Single-rule presets also keep condition edits isolated until added.
+-- Family rules stay in the draft until saved.
 click('+ Add from preset')
 ui.BeginCombo=function(id) return id=='##template' end
+click('Match familiar family')
+ui.BeginCombo=noop
+click('Create missing palettes')
+seen={};click()
+assert(seen['14 new rules    0 already in your list'])
+click('Add to list')
+assert(require('palettegui').busy())
+click('Discard')
+click('+ Add from preset')
+ui.BeginCombo=function(id) return id=='##template' end
+-- Single-rule presets also keep condition edits isolated until added.
 click('Combat')
 ui.BeginCombo=noop
 click('+ Condition')

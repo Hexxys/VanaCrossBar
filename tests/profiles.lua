@@ -94,7 +94,8 @@ assert(B:BindGlobal('LT:1',cmd))
 assert(B:BindPalette('RT:8',{ActionType='Adaptive',Entries={item,emote,raw,
     {ActionType='Ability',Id=597,JugId=17865,Label='Melodia',Image='abilities/85.png',Macro={}},
     {ActionType='Ability',Id=590,RewardFood='highest',Label='Reward',Image='abilities/78.png',Macro={}},
-    {ActionType='Ability',Id=590,RewardFood=17017,Label='Beta',Image='abilities/78.png',Macro={}}},FixedDisplay=true}))
+    {ActionType='Ability',Id=590,RewardFood=17017,Label='Beta',Image='abilities/78.png',Macro={}},
+    {ActionType='Pet command',Id=1201,Label='Lamb Chop',Image='abilities/689.png',Macro={'/pet "Lamb Chop" <me>'}}},FixedDisplay=true}))
 local smn=B:Draft('SMN')
 smn.Palettes[2]={Name='Ifrit',Bindings={['LTRT2:3']=cmd}}
 smn.Switching.Rules={P.rule('Avatar','Ifrit','Ifrit')}
@@ -127,6 +128,7 @@ for i,mutate in ipairs({
     function(t) t.jobs.SMN.Switching.Rules[1].Target='Missing' end,
     function(t) t.settings.SingleLayout='missing' end,
     function(t) t.jobs.WAR.Palettes[1].Bindings['RT:8'].Entries[2].Emote='/bogus' end,
+    function(t) t.jobs.WAR.Palettes[1].Bindings['RT:8'].Entries[7].Id=590 end,
     function(t) t.jobs.WAR.Palettes[1].Bindings['RT:8'].Entries[4].JugId=100 end,
     function(t) t.jobs.WAR.Palettes[1].Bindings['RT:8'].Entries[4].Id=513 end,
     function(t) t.jobs.WAR.Palettes[1].Bindings['RT:8'].Entries[4].Macro={'/attack'} end,
@@ -169,6 +171,7 @@ assert(not B:ActiveSlot('RT:4').binding)
 assert(B:ActiveSlot('LT:1').binding.Macro[1]==cmd.Macro[1])
 local stack=B:ActiveSlot('RT:8').binding
 assert(stack.Entries[3].ActionType=='Macro' and stack.Entries[3].Macro[1]=='/attack')
+assert(stack.Entries[7].ActionType=='Pet command' and stack.Entries[7].Id==1201)
 assert(stack.Entries[5].RewardFood=='highest' and stack.Entries[6].RewardFood==17017)
 assert(stack.Entries[4].JugId==17865 and #stack.Entries[4].Macro==0)
 assert(stack.Entries[2].Emote=='/wave' and stack.Entries[2].Macro[1]=='/wave motion')
@@ -298,6 +301,7 @@ assert(B:Draft('SMN').Switching.Rules[1].Target=='Ifrit')
 local copied=B:Draft('WAR').Palettes[1].Bindings['RT:8'].Entries
 assert(copied[1].EquipFirst and copied[2].ActionType=='Emote' and copied[2].Emote=='/wave')
 assert(copied[3].ActionType=='Macro' and copied[3].Macro[1]=='/attack')
+assert(copied[7].ActionType=='Pet command' and copied[7].Macro[1]=='/pet "Lamb Chop" <me>')
 assert(copied[5].RewardFood=='highest' and copied[6].RewardFood==17017)
 assert(copied[4].JugId==17865 and #copied[4].Macro==0)
 assert(copied[2].Label=='Hello' and copied[2].Macro[1]=='/wave motion')

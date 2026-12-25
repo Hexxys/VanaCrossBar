@@ -7,6 +7,7 @@ local EquipFirst = require('equipfirst');
 local Commands = require('commandactions');
 local updaters = {
     ['Ability']     = require('updaters.ability'),
+    ['Pet command'] = require('updaters.ability'),
     ['Command']     = require('updaters.command'),
     ['Macro']       = require('updaters.command'),
     ['Emote']       = require('updaters.command'),
