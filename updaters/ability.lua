@@ -228,7 +228,9 @@ function Updater:Initialize(element, binding)
     
     --Set cost and recast function for charge-based abilities.
     if not self.Resource then return; end
-    self.NeedsPet = binding.ActionType == 'Pet command' or Pet.ready(self.Resource) or Pet.general(binding.Id);
+    self.Avatar = Pet.avatar(self.Resource);
+    self.NeedsPet = binding.ActionType == 'Pet command' or Pet.ready(self.Resource) or Pet.general(binding.Id)
+        or Pet.smnCommand(binding.Id) or Pet.pact(self.Resource);
     if Pet.ready(self.Resource) then
         self.RecastFunction = GetReadyData;
     elseif (self.Resource.RecastTimerId == 195) then
@@ -273,6 +275,7 @@ function Updater:Initialize(element, binding)
         self.RewardFood, self.Label = binding.RewardFood, binding.Label;
     elseif (binding.CostOverride) then
         self.CostFunction = ItemCost:bind2(binding.CostOverride);
+        if Pet.pact(self.Resource) then self.PactMP = self.Resource.ManaCost; end
 
     --Angon
     elseif (binding.Id == 682) then
@@ -305,8 +308,7 @@ function Updater:Tick(context)
     local recastReady, recastDisplay, charges = self.RecastFunction(self.Resource);
     local abilityAvailable = player:KnowsAbility(self.Resource.Id);
     if self.NeedsPet and abilityAvailable then
-        local mm = AshitaCore:GetMemoryManager();
-        abilityAvailable = (Ammo.pet(mm:GetEntity(), mm:GetParty():GetMemberTargetIndex(0)) or 0) > 0;
+        abilityAvailable = Pet.active(self.Avatar);
     end
     local abilityCostDisplay, costMet;
     if self.AmmoChoice then
@@ -327,6 +329,9 @@ function Updater:Tick(context)
         abilityCostDisplay, costMet = charges, true;
     else
         abilityCostDisplay, costMet = self:CostFunction(recastReady);
+        if self.PactMP then
+            costMet = costMet and AshitaCore:GetMemoryManager():GetParty():GetMemberMP(0) >= self.PactMP;
+        end
     end
     if (type(recastReady) == 'number') then
         recastReady = (recastReady > 0);

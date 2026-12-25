@@ -6,7 +6,7 @@ P.labels = {Subjob='Subjob',Level='Effective level',SubLevel='Subjob level',Enga
     Party='Party size',Alliance='Alliance size',Zone='Zone',Pet='Pet present',Avatar='Pet name'}
 P.numeric = {Level=true,SubLevel=true,Party=true,Alliance=true}
 P.avatars = {'Carbuncle','Ifrit','Shiva','Garuda','Titan','Ramuh','Leviathan','Fenrir','Diabolos',
-    'Fire Spirit','Ice Spirit','Air Spirit','Earth Spirit','Thunder Spirit','Water Spirit','Light Spirit','Dark Spirit'}
+    'Fire Spirit','Ice Spirit','Air Spirit','Earth Spirit','Thunder Spirit','Water Spirit','Light Spirit','Dark Spirit','Cait Sith','Siren'}
 P.jobs = {'WAR','MNK','WHM','BLM','RDM','THF','PLD','DRK','BST','BRD','RNG','SAM','NIN','DRG','SMN','BLU','COR','PUP','DNC','SCH','GEO','RUN'}
 P.templates = {'Match active avatar','Match subjob','Combat','Level sync','Party','Current zone','Pet present','Town and field',
     'Match active familiar','Match familiar family'}

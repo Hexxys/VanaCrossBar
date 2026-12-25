@@ -325,7 +325,7 @@ function game:GetItemTable(bag,id)
     return {Id=id,Count=bag==0 and math.min(bins[id],1) or bag==8 and math.max(0,bins[id]-1) or 99}
 end
 function game:GetItemById(id)
-    return {Id=id,Slots=8,Jobs=0xFFFFFFFF,Name={food.byId[id].name},Level=(id-17015)*12}
+    return {Id=id,Flags=0x800,Slots=8,Jobs=0xFFFFFFFF,Name={food.byId[id].name},Level=(id-17015)*12}
 end
 function game:GetAbilityById(id) return {Id=id,Name={'Reward'},RecastTimerId=103,ManaCost=0,TPCost=0} end
 function game:GetAbilityTimerId(slot) return slot==1 and 103 or 0 end
@@ -426,6 +426,48 @@ do
     check('Sic',false);assert(double.State.Cost=='' and double.State.Recast=='1:00')
     timers.ja=0;check('Sic',true)
     print('Ready charge thresholds, modifiers, client overrides, pet loss, adaptive fallback and Sic passed.')
+end
+do
+    local active,rage,ward='Garuda',0,0
+    function game:GetName(i) assert(i==pet);return active end
+    function game:GetAbilityById(id)
+        return {Id=id,RecastTimerId=id==1107 and 174 or 173,ManaCost=id==1107 and 129 or 164,TPCost=0}
+    end
+    function game:GetAbilityTimerId(i) return ({[2]=173,[6]=174})[i] or 0 end
+    function game:GetAbilityTimer(i) return i==2 and rage or i==6 and ward or 0 end
+    local claws=action('Pet command',1110,'Predator Claws',{Recast=true,Cost=true})
+    local haste=action('Pet command',1107,'Hastega')
+    claws.Macro={'/pet "Predator Claws" <t>'}
+    haste.Macro={'/pet "Hastega" <me>'}
+    known[1110],known[1107],pet,mp=true,true,5,164
+    bind(claws);check('Predator Claws',true)
+    assert(double.State.Cost=='164' and double.State.Available)
+    press(claws.Macro[1])
+    mp=163;check('Predator Claws',false)
+    assert(double.State.Available and double.State.CostMissing)
+    mp=164;rage=1800;check('Predator Claws',false)
+    assert(double.State.Recast=='30')
+    bind(haste);check('Hastega',true)
+    assert(double.State.Cost=='129' and double.State.Recast=='')
+    press(haste.Macro[1])
+    ward=720;check('Hastega',false)
+    assert(double.State.Recast=='12')
+    rage=0;bind(claws);check('Predator Claws',true)
+    active='Shiva';check('Predator Claws',false);assert(not double.State.Available)
+    active='Garuda';pet=0;check('Predator Claws',false)
+    pet=5;known[1110]=false;check('Predator Claws',false)
+    known[1110]=true;ward=0
+    bind(stack(claws,haste,cmd));check('Predator Claws',true)
+    rage=600;check('Hastega',true)
+    rage=0;mp=129;check('Hastega',true)
+    active='Fenrir';check('/echo fallback',true)
+    haste.ActionType='Ability';bind(haste);check('Hastega',false)
+    active='Garuda';check('Hastega',true)
+    bins[17016]=2
+    haste.CostOverride={17016}
+    bind(haste);check('Hastega',true)
+    mp=128;check('Hastega',false);assert(double.State.Cost=='2')
+    print('Avatar changes, MP thresholds, independent Rage and Ward timers and adaptive choices passed.')
 end
 bind(nil);double:RenderIcon(sprite);press(nil)
 single:Destroy();double:Destroy()

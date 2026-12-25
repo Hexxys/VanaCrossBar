@@ -150,7 +150,8 @@ local function preview(page,editable)
     im.ShowHelp(editable and 'Click to edit. Right-click to cut, copy, paste or remove a binding. Save a cut before switching jobs. '..help or help)
     im.Spacing()
     buttons.render(d,page,editable,function(i,slot)
-        gBindingGUI:EditPalette(d.layer,i,slot,d.abbr..' / '..page.Name,bindingChanged,d.job.Palettes)
+        gBindingGUI:EditPalette(d.layer,i,slot,d.abbr..' / '..page.Name,bindingChanged,d.job.Palettes,
+            {abbr=d.abbr,rules=d.job.Switching.Rules,page=page.Name})
     end,bindingChanged)
 end
 

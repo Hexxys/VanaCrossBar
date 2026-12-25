@@ -10,8 +10,11 @@ VanaCrossBar is an independently maintained continuation of [tCrossBar](https://
 
 ## What's new in 3.5.0
 
+- **Bind Summoner commands and Blood Pacts.** Open **Pet command > Summoner** for Assault, Retreat, Release and separate Rage and Ward lists. Browse by avatar, pick **Available now** for your current avatar and ability list, or use **All avatars** to plan ahead.
+- **Start with the right pet.** New Pet command bindings use the job being edited. If the enabled rules for a palette identify one avatar or Beastmaster family, **Browse** starts there. You can change either dropdown. Reopening a saved binding keeps its original action and macro.
+
 - **Switch palettes by familiar or family.** In **Switching > Add from preset**, choose **Match active familiar** for individual pets or **Match familiar family** to share a palette. The presets cover the 27 Call Beast familiars in 14 groups. Hover over a family's help marker to see its members. Map only the rows you need, choose **Add to list**, then **Save job**.
-- **Bind pet commands.** Choose **Pet command** for Fight, Heel, Stay, Leave, Sic and individual [Ready moves](https://ffxi.gamerescape.com/wiki/Ready). **Available now** uses the character's ability list. Choose a family to plan ahead or **All families** to include client moves outside the jug catalog. Search by name or Ashita ability ID. Family lists can include moves specific to other pets or game versions.
+- **Bind Beastmaster commands.** Choose **Pet command > Beastmaster** for Fight, Heel, Stay, Leave, Sic and individual [Ready moves](https://ffxi.gamerescape.com/wiki/Ready). **Available now** uses the character's ability list. Choose a family to plan ahead or **All families** to include client moves outside the jug catalog. Search by name or Ashita ability ID. Family lists can include moves specific to other pets or game versions.
 - **See when each move is usable.** **Cost** shows charges held / needed. At 1/2, **Fade** dims the icon and **Recast** counts down until the second charge. A one-charge move can already light up. Sic uses a regular cooldown. These indicators also work on existing Ability bindings. A custom item cost overrides the charge text.
 
 - **Choose pet food for Reward.** Open **Ability > Reward > Pet food**. **Use equipped food** keeps the ordinary editable macro and leaves Ammo alone. **Highest available** checks your current level, inventory and wardrobes each time you press the button. Choose a named biscuit to use only that tier. **Show all** includes tiers you do not own or cannot equip yet.
@@ -99,6 +102,14 @@ Before replacing the profile, VanaCrossBar saves the original character folder u
 3. Choose **Skip mapped palettes in Next / Previous** if you want to skip other avatars on the controller. If a gear script already sends `/tc palette change`, either retire those lines or enable **Ignore /tc palette change during automatic switching**. This filter covers every command of that form on this job, including macros. Use `/vcb palette change` for deliberate changes. Gear swaps remain with the gear script.
 4. Choose **Add to list**, then **Test**. Toggle **Simulate** and try Pet present with Garuda, another avatar, and no pet. Inspect the resulting bindings. Turn off Simulate to see live conditions again.
 5. Return to **Switching**, review the rule order and **Save job**. Close the editor. Summon and release an avatar. Use `/vcb why` to inspect the live decision.
+
+### Binding Blood Pacts
+
+On a palette mapped to Garuda, choose an empty button and set **Action Type** to **Pet command**. Check that **Job** shows Summoner and **Browse** shows Garuda. Under **Action**, search by name or Ashita ability ID. Choose **Predator Claws** to attack your current target or **Hastega** to buff the group. Save the binding and then choose **Save job**.
+
+VanaCrossBar generates an editable /pet macro from the action's target flags. Offensive Wards such as Sleepga target enemies. Party buffs use &lt;me&gt;. Single-target moves such as Healing Ruby use the current target. **Default To &lt;st&gt;** opens an NPC cursor for enemies and a player cursor for single-target support.
+
+Enable **Cost** for MP, **Recast** for the shared Rage or Ward timer, **Fade** for insufficient MP or cooldown, and **Cross** for unavailable actions. The HUD checks the active avatar and the client's ability list. Browsing a specific avatar can show moves unavailable at your current level or on your server. Saved Ability macros still run as written.
 
 ## Working with palettes
 

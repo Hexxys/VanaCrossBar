@@ -53,6 +53,21 @@ eq(P.match(both,{Level=49}),nil)
 both.Any=true
 eq(P.match(both,{Level=49}),true)
 eq(P.match(both,{Level=50}),nil)
+do
+    local Pet=require('petcommands')
+    eq(Pet.filterFor(Pet.BST,1310,'Sheep'),2)
+    local mixed={P.rule('Avatar','Garuda','Wind'),P.rule('Avatar','Ifrit','Wind')}
+    eq(Pet.suggest(Pet.SMN,mixed,'Wind'),nil)
+    mixed[2].Enabled=false
+    eq(Pet.suggest(Pet.SMN,mixed,'Wind'),'Garuda')
+    mixed[1].Conditions[2]={Field='Engaged',Op='is',Value=true}
+    eq(Pet.suggest(Pet.SMN,mixed,'Wind'),'Garuda')
+    mixed[1].Any=true
+    eq(Pet.suggest(Pet.SMN,mixed,'Wind'),nil)
+    eq(Pet.suggest(Pet.SMN,{P.rule('Avatar','Shiva','Ice','is not')},'Ice'),nil)
+    eq(Pet.suggest(Pet.SMN,{P.rule('Avatar','CaitSith','Cat')},'Cat'),'Cait Sith')
+    eq(Pet.suggest(Pet.BST,{P.rule('Avatar','CourierCarrie','A')},'A'),'Crab')
+end
 local spirit=P.suggest(job,1,{})[10]
 eq(spirit.Target,'FireSpirit')
 eq(P.match(spirit,{Avatar='FireSpirit'}),true)

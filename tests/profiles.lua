@@ -95,7 +95,9 @@ assert(B:BindPalette('RT:8',{ActionType='Adaptive',Entries={item,emote,raw,
     {ActionType='Ability',Id=597,JugId=17865,Label='Melodia',Image='abilities/85.png',Macro={}},
     {ActionType='Ability',Id=590,RewardFood='highest',Label='Reward',Image='abilities/78.png',Macro={}},
     {ActionType='Ability',Id=590,RewardFood=17017,Label='Beta',Image='abilities/78.png',Macro={}},
-    {ActionType='Pet command',Id=1201,Label='Lamb Chop',Image='abilities/689.png',Macro={'/pet "Lamb Chop" <me>'}}},FixedDisplay=true}))
+    {ActionType='Pet command',Id=1201,Label='Lamb Chop',Image='abilities/689.png',Macro={'/pet "Lamb Chop" <me>'}},
+    {ActionType='Pet command',Id=1110,Label='Predator Claws',Image='abilities/598.png',Macro={'/pet "Predator Claws" <t>'}},
+    {ActionType='Pet command',Id=600,Label='Assault',Image='abilities/88.png',Macro={'/pet "Assault" <t>'}}},FixedDisplay=true}))
 local smn=B:Draft('SMN')
 smn.Palettes[2]={Name='Ifrit',Bindings={['LTRT2:3']=cmd}}
 smn.Switching.Rules={P.rule('Avatar','Ifrit','Ifrit')}
@@ -171,6 +173,7 @@ assert(not B:ActiveSlot('RT:4').binding)
 assert(B:ActiveSlot('LT:1').binding.Macro[1]==cmd.Macro[1])
 local stack=B:ActiveSlot('RT:8').binding
 assert(stack.Entries[3].ActionType=='Macro' and stack.Entries[3].Macro[1]=='/attack')
+assert(stack.Entries[8].ActionType=='Pet command' and stack.Entries[8].Id==1110 and stack.Entries[9].Id==600)
 assert(stack.Entries[7].ActionType=='Pet command' and stack.Entries[7].Id==1201)
 assert(stack.Entries[5].RewardFood=='highest' and stack.Entries[6].RewardFood==17017)
 assert(stack.Entries[4].JugId==17865 and #stack.Entries[4].Macro==0)
@@ -301,6 +304,7 @@ assert(B:Draft('SMN').Switching.Rules[1].Target=='Ifrit')
 local copied=B:Draft('WAR').Palettes[1].Bindings['RT:8'].Entries
 assert(copied[1].EquipFirst and copied[2].ActionType=='Emote' and copied[2].Emote=='/wave')
 assert(copied[3].ActionType=='Macro' and copied[3].Macro[1]=='/attack')
+assert(copied[8].Id==1110 and copied[9].Macro[1]=='/pet "Assault" <t>')
 assert(copied[7].ActionType=='Pet command' and copied[7].Macro[1]=='/pet "Lamb Chop" <me>')
 assert(copied[5].RewardFood=='highest' and copied[6].RewardFood==17017)
 assert(copied[4].JugId==17865 and #copied[4].Macro==0)

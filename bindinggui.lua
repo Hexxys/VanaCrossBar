@@ -87,7 +87,7 @@ local function ComboBox(displayName, varName, color)
         for row = 1,count do
             local index = matches and matches[row] or row;
             local section = commandPicker and state.ActionResources[index].group
-                or petPicker and (Pet.ready(state.ActionResources[index]) and 'Ready moves' or 'Commands');
+                or petPicker and Pet.section(state.ActionResources[index]);
             if section and group ~= section then
                 if group then imgui.Separator(); end
                 group = section;
@@ -221,40 +221,63 @@ end
 local function LoadPetCommands(selected, previous)
     local filter = state.Indices.PetFilter;
     local actions, labels, index = Pet.actions(AshitaCore:GetResourceManager(),
-        require('state.player'), encoding, filter, selected or previous);
+        require('state.player'), encoding, filter, selected or previous, state.Indices.PetJob);
     state.ActionResources, state.Combos.Action = actions, labels;
     state.Search, state.LastQuery, state.Matches = { '' }, nil, nil;
     -- Keep a custom macro intact when the selected move survives a filter change.
     if previous and index then state.Indices.Action = index; return; end
     if filter > 2 and not selected then
-        -- Start on a family move instead of Fight when planning a new palette.
+        -- Start on the first move specific to the selected pet.
         for i,res in ipairs(actions) do
-            if Pet.ready(res) then index = i; break; end
+            if Pet.ready(res) or Pet.pact(res) then index = i; break; end
         end
     end
     state.Indices.Action = index or (selected and 0 or 1);
     if not selected then Update.Action(); end
 end
 
+local function PetContext()
+    if draftEdit then return draftEdit.context or {}; end
+    local abbr, selected, job = gBindings:Current();
+    return { abbr=abbr, rules=job.Switching.Rules, page=selected.active };
+end
+
+local function SetPetJob(id)
+    local job = state.Indices.PetJob;
+    local context = PetContext();
+    local hint = Pet.suggest(job, context.rules, context.page);
+    state.Combos.PetFilter = job == Pet.SMN and Pet.avatars or Pet.filters;
+    state.Indices.PetFilter = Pet.filterFor(job, id, hint);
+    LoadPetCommands(id);
+end
+
 Setup['Pet command'] = function(skipUpdate, binding)
-    state.Combos.PetFilter = Pet.filters;
-    state.Indices.PetFilter = binding and Pet.filterFor(binding.Id) or 1;
-    LoadPetCommands(binding and binding.Id);
+    local id = binding and binding.Id;
+    state.Combos.PetJob = Pet.jobs;
+    state.Indices.PetJob = (id and Pet.jobFor(id)) or (PetContext().abbr == 'SMN' and Pet.SMN or Pet.BST);
+    SetPetJob(id);
+end
+
+Update.PetJob = function()
+    SetPetJob();
 end
 
 Update.PetFilter = function()
     local current = state.ActionResources[state.Indices.Action];
-    LoadPetCommands(nil, current and Pet.ready(current) and current.Id);
+    LoadPetCommands(nil, current and (Pet.ready(current) or Pet.pact(current)) and current.Id);
 end
 
 local function PetCommandPicker()
-    ComboBox('Browse', 'PetFilter', state.SelectedIndex == 3 and activeHeader or header);
-    imgui.ShowHelp('Available now uses the current ability list. Pick a family or All families to plan ahead, even with no pet out. Family lists include moves from different pets and game versions.');
-    ComboBox('Action', 'Action', state.SelectedIndex == 4 and activeHeader or header);
+    ComboBox('Job', 'PetJob', state.SelectedIndex == 3 and activeHeader or header);
+    local smn = state.Indices.PetJob == Pet.SMN;
+    ComboBox('Browse', 'PetFilter', state.SelectedIndex == 4 and activeHeader or header);
+    imgui.ShowHelp(smn and 'Choose an avatar or All avatars to plan ahead. Available now uses your live ability list and current avatar. Rage and Ward have separate timers.'
+        or 'Choose a family or All families to plan ahead. Available now uses your live ability list. Family lists include moves from different pets and game versions.');
+    ComboBox('Action', 'Action', state.SelectedIndex == 5 and activeHeader or header);
     local res = state.ActionResources[state.Indices.Action];
     if not res then
-        imgui.TextWrapped('Choose a family or All families to browse pet commands.');
-    elseif not require('state.player'):KnowsAbility(res.Id) then
+        imgui.TextWrapped(smn and 'Choose an avatar to browse Blood Pacts.' or 'Choose a family to browse pet commands.');
+    elseif not require('state.player'):KnowsAbility(res.Id) or (smn and not Pet.active(Pet.avatar(res))) then
         imgui.TextDisabled('Currently unavailable');
     elseif Pet.ready(res) then
         imgui.TextDisabled('Cost shows charges held / needed.');
@@ -407,7 +430,7 @@ end
 Update.Action = function(newValue)
     state.Pets, state.PetChoice, state.ManualLabel, state.PetAbility = nil, nil, nil, nil;
     local type = state.Combos.Type[state.Indices.Type];
-    state.SelectedIndex = math.min(state.SelectedIndex, type == 'Pet command' and 4 or 3);
+    state.SelectedIndex = math.min(state.SelectedIndex, type == 'Pet command' and 5 or 3);
     state.Fresh = false;
     if not state.ActionResources[state.Indices.Action] then
         Update.Empty();
@@ -420,7 +443,7 @@ Update.Ability = function(index)
     local res = state.ActionResources[index];
     if res.Id == Beast.ability or res.Id == Ammo.reward then BuildPets(res.Id); end
     local name = encoding:ShiftJIS_To_UTF8(res.Name[1]);
-    if Pet.general(res.Id) or Pet.ready(res) then
+    if Pet.general(res.Id) or Pet.ready(res) or Pet.smnCommand(res.Id) or Pet.pact(res) then
         state.MacroText = { Pet.macro(res, name, gSettings.DefaultSelectTarget) };
     elseif (bit.band(res.Targets, 0xFC) ~= 0) then
         if (gSettings.DefaultSelectTarget) then
@@ -728,6 +751,9 @@ function exposed:GetMacroState()
     return 0;
 end
 
+local petControls = { 'Scope', 'Type', 'PetJob', 'PetFilter', 'Action' };
+local normalControls = { 'Scope', 'Type', 'Action', 'Pet' };
+
 function exposed:HandleButton(button, pressed)
     if (pressed) then
         if (button == state.RepeatButton) then
@@ -748,34 +774,15 @@ function exposed:HandleButton(button, pressed)
                 end
             end
 
-            if (button == 'BindingDown') then
-                if state.SelectedIndex < ((state.Pets or state.EditorKind == 'Pet command') and 4 or state.EditorKind == 'Macro' and 2 or 3) then
-                    state.SelectedIndex = state.SelectedIndex + 1;
-                end
-            end
-
-            if (button == 'BindingNext') then
-                if (state.SelectedIndex == 1) then
-                    AdvanceCombo('Scope');
-                elseif (state.SelectedIndex == 2) then
-                    AdvanceCombo('Type');
-                elseif (state.SelectedIndex == 3) then
-                    AdvanceCombo(state.EditorKind == 'Pet command' and 'PetFilter' or 'Action');
-                elseif state.SelectedIndex == 4 then
-                    AdvanceCombo(state.EditorKind == 'Pet command' and 'Action' or 'Pet');
-                end
-            end
-            
-            if (button == 'BindingPrevious') then
-                if (state.SelectedIndex == 1) then
-                    DecrementCombo('Scope');
-                elseif (state.SelectedIndex == 2) then
-                    DecrementCombo('Type');
-                elseif (state.SelectedIndex == 3) then
-                    DecrementCombo(state.EditorKind == 'Pet command' and 'PetFilter' or 'Action');
-                elseif state.SelectedIndex == 4 then
-                    DecrementCombo(state.EditorKind == 'Pet command' and 'Action' or 'Pet');
-                end
+            local pet = state.EditorKind == 'Pet command';
+            local controls = pet and petControls or normalControls;
+            local last = pet and #petControls or state.Pets and 4 or state.EditorKind == 'Macro' and 2 or 3;
+            if button == 'BindingDown' and state.SelectedIndex < last then
+                state.SelectedIndex = state.SelectedIndex + 1;
+            elseif button == 'BindingNext' then
+                AdvanceCombo(controls[state.SelectedIndex]);
+            elseif button == 'BindingPrevious' then
+                DecrementCombo(controls[state.SelectedIndex]);
             end
         end
 
@@ -1154,7 +1161,7 @@ function exposed:Render()
                     if (state.ForceTab == 1) then
                         state.ForceTab = nil;
                     end
-                    imgui.BeginChild('BindingChild', { 253, 452 }, ImGuiChildFlags_Borders);
+                    imgui.BeginChild('BindingChild', { 253, state.EditorKind == 'Pet command' and 500 or 452 }, ImGuiChildFlags_Borders);
                     imgui.TextColored(header, 'Combo Type');
                     imgui.TextUnformatted(Combos.GetLayerLabel(state.MacroState));
                     imgui.TextColored(header, 'Macro Button');
@@ -1359,8 +1366,8 @@ function exposed:Render()
     end
 end
 
-function exposed:EditPalette(layer,button,editSlot,label,save,pages)
-    self:Show(layer,button,{slot=editSlot,save=save,label=label,pages=pages})
+function exposed:EditPalette(layer,button,editSlot,label,save,pages,context)
+    self:Show(layer,button,{slot=editSlot,save=save,label=label,pages=pages,context=context})
 end
 
 function exposed:Show(macroState, macroButton, draft)

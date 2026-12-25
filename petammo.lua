@@ -81,7 +81,7 @@ function Ammo.pet(entity, me)
     if index == 0 then return 0 end
     if index and index > 0 and index < 0x900 and (entity:GetHPPercent(index) or 0) > 0 then
         local id = entity:GetServerId(index)
-        if id and id > 0 then return id end
+        if id and id > 0 then return id, index end
     end
 end
 
