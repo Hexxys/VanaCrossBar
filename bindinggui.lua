@@ -220,7 +220,7 @@ local function BuildPets(selected)
         if res then state.PetLevels[pet.id] = res.Level; end
         if selected == pet.id or state.ShowAll
             or (res and job and not Beast.blocked(res, job) and Beast.count(pet.id) > 0) then
-            labels[#labels+1] = 'Call ' .. pet.name;
+            labels[#labels+1] = pet.name;
             pets[#pets+1] = pet;
             if selected == pet.id then index = #labels; end
         end

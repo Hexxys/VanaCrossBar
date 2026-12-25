@@ -581,6 +581,7 @@ print('Command preview, palette shortcuts, raw macros and legacy editor compatib
 -- A named familiar is optional and must survive an empty bag or a job change.
 local beast = require('callbeast')
 assert(beast.ability==597 and #beast.pets==27)
+assert(beast.byId[17877].search:find('ca',1,true) and not beast.byId[17865].search:find('ca',1,true))
 for _,pet in ipairs(beast.pets) do assert(beast.byId[pet.id]==pet) end
 local originalAbility = resources.GetAbilityById
 function resources:GetAbilityById(id)
@@ -603,10 +604,10 @@ frame()
 assert(shown['##Familiar']=='Use equipped jug' and macroInput=='/ja "Call Beast" <me>')
 edited='/echo custom'
 frame()
-frame('##Familiar','Call Lullaby Melodia',nil,'lullabymelodia')
+frame('##Familiar','Lullaby Melodia',nil,'lullabymelodia')
 macroInput=nil
 frame()
-assert(shown['##Familiar']=='Call Lullaby Melodia' and not macroInput)
+assert(shown['##Familiar']=='Lullaby Melodia' and not macroInput)
 button('BindingDown');button('BindingDown');button('BindingDown');button('BindingPrevious')
 frame()
 assert(macroInput=='/echo custom' and shown['##Familiar']=='Use equipped jug')
@@ -620,16 +621,16 @@ assert(pet.Id==597 and pet.JugId==17865 and pet.Label=='Melodia' and #pet.Macro=
 bag[8],level={},20
 gui:Show(1,5)
 frame()
-assert(shown['##Familiar']=='Call Lullaby Melodia')
+assert(shown['##Familiar']=='Lullaby Melodia')
 frame('##Familiar','Use equipped jug')
 frame(nil,'Bind')
 assert(not readPet().JugId and readPet().Macro[1]=='/ja "Call Beast" <me>')
 gui:Show(1,5)
-frame('##Familiar','Call Lullaby Melodia')
+frame('##Familiar','Lullaby Melodia')
 frame()
 assert(shown['##Familiar']=='Use equipped jug')
 frame(nil,nil,'Show all')
-frame('##Familiar','Call Lullaby Melodia',nil,'singing herbal')
+frame('##Familiar','Lullaby Melodia',nil,'singing herbal')
 frame(nil,nil,'Show all')
 frame(nil,'Bind')
 assert(readPet().JugId==17865)

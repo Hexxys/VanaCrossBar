@@ -3,7 +3,7 @@
 local Beast = { ability = 0x200 + 0x55, pets = {}, byId = {} }
 local function pet(id, name, jug, short)
     local entry = { id=id, name=name, jug=jug, label=short }
-    entry.search = ('call' .. name .. ' ' .. jug .. ' ' .. id):lower():gsub('[%s%p]', '')
+    entry.search = (name .. ' ' .. jug .. ' ' .. id):lower():gsub('[%s%p]', '')
     Beast.pets[#Beast.pets+1], Beast.byId[id] = entry, entry
 end
 
