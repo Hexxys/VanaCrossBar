@@ -17,7 +17,16 @@ local updaters = {
     ['Weaponskill'] = require('updaters.weaponskill'),
 };
 
+local Beast = require('callbeast');
+
+local function SendCommand(command)
+    AshitaCore:GetChatManager():QueueCommand(-1, encoding:UTF8_To_ShiftJIS(command));
+end
+
 local function RunMacro(macro)
+    if macro.JugId then
+        return Beast.run(macro.JugId, updaters.Ability.GetRecastTimer, SendCommand);
+    end
     for _,line in ipairs(macro) do
         local command, waitTime;
         if (string.sub(line, 1, 6) == '/wait ') then
@@ -34,7 +43,7 @@ local function RunMacro(macro)
         end
 
         if command then
-            AshitaCore:GetChatManager():QueueCommand(-1, encoding:UTF8_To_ShiftJIS(command));
+            SendCommand(command);
         end
         
         if type(waitTime) == 'number' then
@@ -84,12 +93,17 @@ function Element:Activate()
     if selected then
         self.Activation = os.clock();
         local macroContainer = T{};
-        local lines = EquipFirst.Macro(selected);
-        if selected.ActionType == 'Command' then lines = Commands.macro(lines); end
-        for _,entry in ipairs(lines) do
-            macroContainer:append(entry);
+        if selected.JugId then
+            if selected.ActionType ~= 'Ability' or selected.Id ~= Beast.ability then return; end
+            macroContainer.JugId = selected.JugId;
+        else
+            local lines = EquipFirst.Macro(selected);
+            if selected.ActionType == 'Command' then lines = Commands.macro(lines); end
+            for _,entry in ipairs(lines) do
+                macroContainer:append(entry);
+            end
         end
-        if #macroContainer > 0 then
+        if macroContainer.JugId or #macroContainer > 0 then
             if gController then gController.RunningMacros=(gController.RunningMacros or 0)+1 end
             DoMacro:bind1(macroContainer):oncef(0)
         end

@@ -54,6 +54,9 @@ local function WriteBinding(writer, depth, hotkey, binding)
     if binding.ActionType == 'Emote' then
         writer:write(string.format('%sEmote                   = %q,\n', pad2, binding.Emote));
     end
+    if binding.ActionType == 'Ability' and binding.JugId then
+        writer:write(string.format('%sJugId                   = %u,\n', pad2, binding.JugId));
+    end
     if binding.ActionType == 'Item' and binding.EquipFirst then
         writer:write(string.format('%sEquipFirst              = true,\n', pad2));
     end

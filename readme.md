@@ -8,6 +8,16 @@ A controller crossbar for Ashita v4 with adaptive action priorities, multi-tap t
 
 VanaCrossBar is an independently maintained continuation of [tCrossBar](https://github.com/ThornyFFXI/tCrossBar), created by **ThornyFFXI**. Thorny developed the original controller interface, macro system and rendering engine. **Hexxys** maintains VanaCrossBar and its extensions. The [previous Hexxys fork](https://github.com/Hexxys/tCrossBar) remains available at v2.23.0.
 
+## What's new in 3.5.0
+
+- **Call a familiar by name.** In **My palettes** or Bind Mode, select **Ability** > **Call Beast**. Open **Familiar** and search by pet, jug name or item ID. The picker starts with jugs you have and can equip. Check **Show all** to plan ahead across the 27 listed familiars.
+- **One press equips and calls.** For example, **Call Lullaby Melodia** equips Singing Herbal Broth in Ammo, checks the slot, then uses Call Beast. If that jug is already equipped, the call goes straight through. The HUD label defaults to **Melodia** and can be edited. Enable **Cost** to see remaining jugs and **Recast** for the shared ability timer.
+- **Keep your existing macro.** The default **Use equipped jug** leaves your manual Call Beast binding unchanged. Selecting a named familiar replaces the macro with a preview and sets the cost automatically. Switch back before saving to recover your manual draft. Use v3.5.0 or newer when transferring named familiar bindings.
+
+A named call stops if the jug is missing, another pet is active, the ability is unavailable, or the swap cannot be confirmed within two seconds. It never dismisses your pet, retries the call or restores previous ammo. With **Adaptive binding**, you can explicitly list alternative familiars in priority order. The missing item and level rules apply before activation. A failed swap never triggers another row.
+
+[Call Beast mechanics](https://ffxi.gamerescape.com/wiki/Call_Beast) and [familiar and jug pairings](https://ffxi.gamerescape.com/wiki/Category:Familiars) are general FFXI references. Availability varies by server. Check your server's addon rules before use.
+
 ## What's new in 3.4.0
 
 - **Write your own macro.** Choose **Macro** for a blank editor. VanaCrossBar runs each line as written, including a literal `/attack`. Standard macro waits still work.

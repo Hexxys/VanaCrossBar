@@ -91,7 +91,8 @@ local item={ActionType='Item',Id=17040,Label='Test',Image='ITEM:17040',Macro={'/
 local emote={ActionType='Emote',Emote='/wave',Label='Hello',Image='misc/command.png',Macro={'/wave motion'}}
 local raw={ActionType='Macro',Label='Literal',Image='',Macro={'/attack'}}
 assert(B:BindGlobal('LT:1',cmd))
-assert(B:BindPalette('RT:8',{ActionType='Adaptive',Entries={item,emote,raw},FixedDisplay=true}))
+assert(B:BindPalette('RT:8',{ActionType='Adaptive',Entries={item,emote,raw,
+    {ActionType='Ability',Id=597,JugId=17865,Label='Melodia',Image='abilities/85.png',Macro={}}},FixedDisplay=true}))
 local smn=B:Draft('SMN')
 smn.Palettes[2]={Name='Ifrit',Bindings={['LTRT2:3']=cmd}}
 smn.Switching.Rules={P.rule('Avatar','Ifrit','Ifrit')}
@@ -124,6 +125,9 @@ for i,mutate in ipairs({
     function(t) t.jobs.SMN.Switching.Rules[1].Target='Missing' end,
     function(t) t.settings.SingleLayout='missing' end,
     function(t) t.jobs.WAR.Palettes[1].Bindings['RT:8'].Entries[2].Emote='/bogus' end,
+    function(t) t.jobs.WAR.Palettes[1].Bindings['RT:8'].Entries[4].JugId=100 end,
+    function(t) t.jobs.WAR.Palettes[1].Bindings['RT:8'].Entries[4].Id=513 end,
+    function(t) t.jobs.WAR.Palettes[1].Bindings['RT:8'].Entries[4].Macro={'/attack'} end,
     function(t) t.jobs={} end,
     function(t) t.version=9 end
 }) do
@@ -160,6 +164,7 @@ assert(not B:ActiveSlot('RT:4').binding)
 assert(B:ActiveSlot('LT:1').binding.Macro[1]==cmd.Macro[1])
 local stack=B:ActiveSlot('RT:8').binding
 assert(stack.Entries[3].ActionType=='Macro' and stack.Entries[3].Macro[1]=='/attack')
+assert(stack.Entries[4].JugId==17865 and #stack.Entries[4].Macro==0)
 assert(stack.Entries[2].Emote=='/wave' and stack.Entries[2].Macro[1]=='/wave motion')
 assert(stack.FixedDisplay and stack.Entries[1].EquipFirst and stack.Entries[1].Fallback.Missing==false)
 assert(B:Draft('SMN').Switching.Rules[1].Target=='Ifrit')
@@ -287,6 +292,7 @@ assert(B:Draft('SMN').Switching.Rules[1].Target=='Ifrit')
 local copied=B:Draft('WAR').Palettes[1].Bindings['RT:8'].Entries
 assert(copied[1].EquipFirst and copied[2].ActionType=='Emote' and copied[2].Emote=='/wave')
 assert(copied[3].ActionType=='Macro' and copied[3].Macro[1]=='/attack')
+assert(copied[4].JugId==17865 and #copied[4].Macro==0)
 assert(copied[2].Label=='Hello' and copied[2].Macro[1]=='/wave motion')
 assert(B:ActiveSlot('LT:1').binding.Macro[1]==cmd.Macro[1])
 assert(fs.read(source.path..'\\settings.lua',65536)==sourceText)

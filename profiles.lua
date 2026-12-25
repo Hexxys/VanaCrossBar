@@ -103,6 +103,11 @@ local function action(b,nested)
         (not b.Image:find(':') or b.Image:match('^ITEM:%d+$') or b.Image:match('^STATUS:%d+$')),
         'Use a relative icon path before transferring bindings.')
     array(b.Macro)
+    if b.JugId ~= nil then
+        local Beast = require('callbeast')
+        assert(kind=='Ability' and b.Id==Beast.ability and Beast.byId[b.JugId]
+            and #b.Macro==0 and not b.CostOverride, 'Invalid Call Beast binding.')
+    end
     for _,line in ipairs(b.Macro) do assert(stringValue(line),'Invalid macro text.') end
     if b.CostOverride then
         array(b.CostOverride)

@@ -10,6 +10,7 @@ local Catalog = require('bindcatalog');
 local Emotes = require('vcbemotes');
 local Commands = require('commandactions');
 local EquipFirst = require('equipfirst');
+local Beast = require('callbeast');
 local header = { 1.0, 0.75, 0.55, 1.0 };
 local activeHeader = { 0.5, 1.0, 0.5, 1.0 };
 local state = { IsOpen={ false } };
@@ -208,9 +209,80 @@ local function LoadActions(kind, selectedId)
     if not selectedId then Update.Action(); end
 end
 
+local function BuildPets(selected)
+    local labels, pets = { 'Use equipped jug' }, { false };
+    local job = {};
+    if not Adaptive.Context(job) then job = require('state.player'):GetJobData(); end
+    local index = 1;
+    state.PetLevels = {};
+    for _,pet in ipairs(Beast.pets) do
+        local res = Beast.resource(pet.id);
+        if res then state.PetLevels[pet.id] = res.Level; end
+        if selected == pet.id or state.ShowAll
+            or (res and job and not Beast.blocked(res, job) and Beast.count(pet.id) > 0) then
+            labels[#labels+1] = 'Call ' .. pet.name;
+            pets[#pets+1] = pet;
+            if selected == pet.id then index = #labels; end
+        end
+    end
+    state.Pets, state.Combos.Pet, state.Indices.Pet = pets, labels, index;
+    state.PetFilter = { '' };
+end
+
+Update.Pet = function()
+    local pet = state.Pets[state.Indices.Pet];
+    if pet then
+        if not state.JugId then state.ManualLabel = state.MacroLabel; end
+        state.JugId, state.MacroLabel = pet.id, { pet.label };
+    else
+        state.JugId, state.MacroLabel = nil, state.ManualLabel or { 'Call Beast' };
+    end
+    state.Fresh = false;
+end
+
+local function PetPicker()
+    imgui.TextColored(state.SelectedIndex == 4 and activeHeader or header, 'Familiar');
+    imgui.SetNextItemWidth(-1);
+    local labels = state.Combos.Pet;
+    if imgui.BeginCombo('##Familiar', labels[state.Indices.Pet], ImGuiComboFlags_None) then
+        imgui.SetNextItemWidth(-1);
+        imgui.InputTextWithHint('##PetSearch', 'Pet, jug or ID', state.PetFilter, 96, 0);
+        local query = state.PetFilter[1]:lower():gsub('[%s%p]', '');
+        local matches = 0;
+        for i,label in ipairs(labels) do
+            local pet = state.Pets[i];
+            if query == '' or (pet and pet.search:find(query, 1, true)) then
+                matches = matches + 1;
+                if imgui.Selectable(label, i == state.Indices.Pet) and i ~= state.Indices.Pet then
+                    state.Indices.Pet = i;
+                    Update.Pet();
+                end
+            end
+        end
+        if matches == 0 then imgui.TextDisabled('No matches'); end
+        imgui.EndCombo();
+    else
+        state.PetFilter[1] = '';
+    end
+    if state.JugId then
+        local pet = Beast.byId[state.JugId];
+        local level = state.PetLevels[state.JugId];
+        imgui.TextColored(header, 'On press');
+        imgui.TextWrapped('Equip ' .. pet.jug .. ' in Ammo, then use Call Beast.');
+        if level then
+            imgui.TextDisabled(string.format('BST %d   |   In stock: %d', level, Beast.count(pet.id)));
+        else
+            imgui.TextDisabled('Jug data unavailable.');
+        end
+    elseif not state.ShowAll then
+        imgui.TextWrapped('Show all includes jugs you lack or cannot equip yet.');
+    end
+end
+
 local function RefreshActions(kind)
     local selected = state.ActionResources[state.Indices.Action];
     LoadActions(kind, selected and Catalog.Id(kind, selected));
+    if state.Pets then BuildPets(state.JugId); end
 end
 
 Update.Type = function(kind)
@@ -223,6 +295,8 @@ Update.Type = function(kind)
             actions=state.ActionResources, names=state.Combos.Action, index=state.Indices.Action,
         };
     end
+    state.Pets, state.JugId, state.ManualLabel = nil, nil, nil;
+    state.SelectedIndex = math.min(state.SelectedIndex, 3);
     state.EditorKind = kind;
     state.Fresh = false;
     state.EquipFirst = false;
@@ -244,6 +318,8 @@ Update.Type = function(kind)
 end
 
 Update.Action = function(newValue)
+    state.Pets, state.JugId, state.ManualLabel = nil, nil, nil;
+    state.SelectedIndex = math.min(state.SelectedIndex, 3);
     state.Fresh = false;
     local type = state.Combos.Type[state.Indices.Type];
     if not state.ActionResources[state.Indices.Action] then
@@ -254,6 +330,7 @@ Update.Action = function(newValue)
 end
 
 Update.Ability = function(index)
+    if state.ActionResources[index].Id == Beast.ability then BuildPets(); end
     local res = state.ActionResources[index];
     local name = encoding:ShiftJIS_To_UTF8(res.Name[1]);
     if (bit.band(res.Targets, 0xFC) ~= 0) then
@@ -408,7 +485,9 @@ local function ReadEntry()
     if binding.ActionType == 'Item' and state.EquipFirst and EquipFirst.Supports(bindResource) then
         binding.EquipFirst = true;
     end
-    if ((state.CostOverride ~= nil) and (state.CostOverride[1] ~= '')) then
+    if binding.ActionType == 'Ability' and binding.Id == Beast.ability and state.JugId then
+        binding.JugId = state.JugId;
+    elseif ((state.CostOverride ~= nil) and (state.CostOverride[1] ~= '')) then
         local ids = T{};
         local compString = string.gsub(state.CostOverride[1], ' ', '');
         if (string.find(compString, ',')) then
@@ -439,7 +518,8 @@ local function ReadEntry()
     else
         binding.Label = state.MacroLabel[1];
     end
-    if (state.MacroText == nil) then
+    -- A managed summon must never degrade to an unguarded /ja on older versions.
+    if binding.JugId or (state.MacroText == nil) then
         binding.Macro = T{};
     else
         binding.Macro = T{};
@@ -468,7 +548,7 @@ local function AttemptBind()
     if stack then
         stack.entries[stack.index] = binding or false;
         for i,entry in ipairs(stack.entries) do
-            if not entry or not entry.Macro or #entry.Macro == 0 then
+            if not entry or not entry.Macro or (#entry.Macro == 0 and not entry.JugId) then
                 stack.error = 'Choose an action and macro for row ' .. i .. '.';
                 stack.invalidRow = i;
                 return false;
@@ -576,7 +656,7 @@ function exposed:HandleButton(button, pressed)
             end
 
             if (button == 'BindingDown') then
-                if state.SelectedIndex < (state.EditorKind == 'Macro' and 2 or 3) then
+                if state.SelectedIndex < (state.Pets and 4 or state.EditorKind == 'Macro' and 2 or 3) then
                     state.SelectedIndex = state.SelectedIndex + 1;
                 end
             end
@@ -588,6 +668,8 @@ function exposed:HandleButton(button, pressed)
                     AdvanceCombo('Type');
                 elseif (state.SelectedIndex == 3) then
                     AdvanceCombo('Action');
+                elseif state.SelectedIndex == 4 then
+                    AdvanceCombo('Pet');
                 end
             end
             
@@ -598,6 +680,8 @@ function exposed:HandleButton(button, pressed)
                     DecrementCombo('Type');
                 elseif (state.SelectedIndex == 3) then
                     DecrementCombo('Action');
+                elseif state.SelectedIndex == 4 then
+                    DecrementCombo('Pet');
                 end
             end
         end
@@ -740,6 +824,13 @@ local function OpenEntry(macroState, macroButton, hotkey, binding, stack, scope)
         end
         state.MacroText = { output };
     end
+    if kind == 'Ability' and binding.Id == Beast.ability then
+        BuildPets(binding.JugId);
+        if binding.JugId and Beast.byId[binding.JugId] then
+            state.JugId = binding.JugId;
+            state.MacroText = { '/ja "Call Beast" <me>' };
+        end
+    end
     state.EditorKind = state.Combos.Type[state.Indices.Type];
 end
 
@@ -825,6 +916,7 @@ local fields = {
     Spell={Job=true,Level=true,Unknown=true,Cost=true,Recast=true,Buff=true},
     Item={Job=true,Level=true,Missing=true,Recast=true},
     Ability={Unknown=true,Cost=true,Recast=true},
+    Familiar={Job=true,Level=true,Unknown=true,Missing=true,Recast=true},
     Weaponskill={Unknown=true,Cost=true},
     Trust={Unknown=true,Cost=true,Recast=true},
     Command={Cost=true}, Macro={Cost=true},
@@ -924,6 +1016,7 @@ local function PriorityPanel(stack)
         imgui.ShowHelp('Skipping the last row leaves this button unavailable.');
     end
     local kind = state.Combos.Type[state.Indices.Type];
+    if state.JugId then kind = 'Familiar'; end
     for _,rule in ipairs(Adaptive.Rules) do
         local key = rule[1];
         local equipmentRule = kind == 'Item' and (key == 'Level' or key == 'Job');
@@ -1011,7 +1104,8 @@ function exposed:Render()
                         end
                         imgui.ShowHelp('Equip a ready copy first, then press again after the equip delay to run the macro. For charged items, Cost shows the selected copy\'s remaining charges.');
                     end
-                    if kind ~= 'Command' then
+                    if state.Pets then PetPicker(); end
+                    if kind ~= 'Command' and not state.JugId then
                         imgui.TextColored(header, 'Macro');
                         if kind == 'Macro' then
                             imgui.TextDisabled('One command per line.');
@@ -1097,9 +1191,13 @@ function exposed:Render()
                     else
                         imgui.Text('N/A');
                     end
-                    imgui.TextColored(header, 'Cost Override');
-                    imgui.ShowHelp('Entering an item ID, or multiple item IDs seperated by commas, will make cost display as the total amount of those items in your inventory and wardrobes(if equippable) or temporary items(if not).  This can be useful for actions like Call Beast or Reward that use an item, but not always the same item.  Actions like angon and ninjutsu with fixed items are automatically handled without specifying this.');
-                    if (state.CostOverride ~= nil) then
+                    imgui.TextColored(header, state.JugId and 'Jug count' or 'Cost Override');
+                    if not state.JugId then
+                        imgui.ShowHelp('Enter one item ID or several separated by commas to show their combined count. Equipment includes wardrobes. Other items include temporary items. Actions with fixed costs such as Angon already track their items.');
+                    end
+                    if state.JugId then
+                        imgui.TextWrapped('Cost shows your stock of ' .. Beast.byId[state.JugId].jug .. '.');
+                    elseif (state.CostOverride ~= nil) then
                         imgui.InputText('##MacroCostOverride', state.CostOverride, 256);
                     else
                         imgui.Text('N/A');

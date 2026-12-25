@@ -238,6 +238,84 @@ wave.Macro={'/wave motion'}
 bind(wave);check('Wave',true);press('/wave motion')
 cap=75
 bind(stack(ja,wave));check('Wave',true);press('/wave motion')
+-- Execute the actual one-press path against a simulated delayed wardrobe swap.
+local call=action('Ability',597,'Melodia')
+call.JugId,call.Macro=17865,{}
+local pet,zone,ammo,clock,step=0,230,17864,5
+local equip='/equip ammo "Sng. Herb. Brth."'
+local summon='/ja "Call Beast" <me>'
+local msg
+function Message(text) msg=text end
+function Error(err) error(err) end
+function game:GetMemberZone() return zone end
+function game:GetPetTargetIndex() return pet end
+function game:GetAbilityTimerId(slot) return slot==1 and 104 or 0 end
+function game:GetAbilityById(id) return {Id=id,Name={'Call Beast'},RecastTimerId=104,ManaCost=0,TPCost=0} end
+function game:GetItemById(id) return {Id=id,Name={'Sng. Herb. Brth.'},Slots=8,Level=43} end
+function game:GetItemData() return {Locations={{Container=8,Index=1},{Container=3,Index=1}}} end
+function game:GetItemTable() return {Id=17865,Count=stock} end
+game.GetInventory=me
+function game:GetEquippedItem(slot) assert(slot==3);return {Index=8*256+1} end
+function game:GetContainerItem(bag,i) assert(bag==8 and i==1);return {Id=ammo,Count=stock} end
+package.loaded['gdifonts.encoding'].ShiftJIS_To_UTF8=identity
+local originalClock,originalSleep=os.clock,coroutine.sleep
+function os.clock() return clock end
+function coroutine.sleep(delay)
+    coroutine.yield(delay)
+end
+local function run(...)
+    clock=clock+3
+    local n=#actions
+    local thread=coroutine.create(function() single:Activate() end)
+    local ok,delay=coroutine.resume(thread)
+    local ticks=0
+    while ok and coroutine.status(thread)=='suspended' do
+        ticks=ticks+1
+        assert(delay==0.1 and ticks<=20)
+        clock=clock+delay
+        if step then step(ticks) end
+        ok,delay=coroutine.resume(thread)
+    end
+    assert(ok,delay)
+    assert(#actions==n+select('#',...), 'unexpected command count')
+    for i,expected in ipairs({...}) do assert(actions[n+i]==expected,actions[n+i]) end
+    assert(gController.RunningMacros==0)
+end
+gController={RunningMacros=0}
+jobs.MainJob,known[597],stock,timers.ja=9,true,4,0
+bind(call);check('Melodia',true);assert(double.State.Cost=='4')
+run(equip);assert(msg:find('cancelled'))
+step=function(tick)
+    if tick==1 then double:Activate() end
+    if tick==3 then ammo=17865 end
+end
+run(equip,summon)
+local sent=#actions
+double:Activate();assert(#actions==sent and gController.RunningMacros==0)
+run(summon)
+ammo=17864
+step=function() zone=zone+1;ammo=17865 end
+run(equip)
+ammo=17864
+step=function() timers.ja=120;ammo=17865 end
+run(equip)
+timers.ja,ammo=0,17864
+step=function() pet=55 end
+run(equip)
+check('Melodia',false);run()
+pet=0;timers.ja=120;check('Melodia',false);run()
+timers.ja=0;stock=0;check('Melodia',false);run()
+bind(stack(call,cmd));check('/echo fallback',true)
+stock=2;press(nil);check('Melodia',true)
+cap=42;check('/echo fallback',true)
+bind(call);check('Melodia',false);run()
+cap=75;zoning=1;run()
+zoning=0;known[597]=false;run()
+known[597]=true;ammo=17865
+bind(stack(call,cmd));check('Melodia',true);run(summon)
+bind(action('Ability',597,'manual'));run('manual')
+os.clock,coroutine.sleep=originalClock,originalSleep
+print('Call Beast timing, cancellation, stock, sync and adaptive activation passed.')
 bind(nil);double:RenderIcon(sprite);press(nil)
 single:Destroy();double:Destroy()
 print('Adaptive levels, costs, recasts, subjobs, inventory, buffs, actions and cross-display activation passed.')

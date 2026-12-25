@@ -577,3 +577,65 @@ frame(nil,'Bind')
 local raw=job.Default['LT:1'].Entries[1]
 assert(raw.ActionType=='Macro' and raw.Macro[1]=='/attack <t>')
 print('Command preview, palette shortcuts, raw macros and legacy editor compatibility passed.')
+
+-- A named familiar is optional and must survive an empty bag or a job change.
+local beast = require('callbeast')
+assert(beast.ability==597 and #beast.pets==27)
+for _,pet in ipairs(beast.pets) do assert(beast.byId[pet.id]==pet) end
+local originalAbility = resources.GetAbilityById
+function resources:GetAbilityById(id)
+    if id==597 then return {Id=id,Targets=1,Name={'Call Beast'},RecastTimerId=104} end
+    return originalAbility(self,id)
+end
+items[17865]={Id=17865,Name={'Sng. Herb. Brth.'},Slots=8,Level=43}
+local p=package.loaded['state.player']
+local level=43
+function p:GetJobData() return {MainJob=9,MainJobLevel=level} end
+function p:KnowsAbility(id) return id==597 end
+local invState=package.loaded['state.inventory']
+function invState:GetItemData(id)
+    if id==17865 then return {Locations={{Container=8,Index=3}}} end
+end
+bag[8]={[3]={Id=17865,Count=5}}
+assert(gBindings:BindPalette('LT:5',nil))
+gui:Show(1,5)
+frame()
+assert(shown['##Familiar']=='Use equipped jug' and macroInput=='/ja "Call Beast" <me>')
+edited='/echo custom'
+frame()
+frame('##Familiar','Call Lullaby Melodia',nil,'lullabymelodia')
+macroInput=nil
+frame()
+assert(shown['##Familiar']=='Call Lullaby Melodia' and not macroInput)
+button('BindingDown');button('BindingDown');button('BindingDown');button('BindingPrevious')
+frame()
+assert(macroInput=='/echo custom' and shown['##Familiar']=='Use equipped jug')
+button('BindingNext')
+frame(nil,'Bind')
+local function readPet()
+    return assert(loadstring(output))().Palettes[1].Bindings['LT:5']
+end
+local pet=readPet()
+assert(pet.Id==597 and pet.JugId==17865 and pet.Label=='Melodia' and #pet.Macro==0 and not pet.CostOverride)
+bag[8],level={},20
+gui:Show(1,5)
+frame()
+assert(shown['##Familiar']=='Call Lullaby Melodia')
+frame('##Familiar','Use equipped jug')
+frame(nil,'Bind')
+assert(not readPet().JugId and readPet().Macro[1]=='/ja "Call Beast" <me>')
+gui:Show(1,5)
+frame('##Familiar','Call Lullaby Melodia')
+frame()
+assert(shown['##Familiar']=='Use equipped jug')
+frame(nil,nil,'Show all')
+frame('##Familiar','Call Lullaby Melodia',nil,'singing herbal')
+frame(nil,nil,'Show all')
+frame(nil,'Bind')
+assert(readPet().JugId==17865)
+gui:Show(1,5)
+frame('##Action Type','Macro')
+edited='/echo no jug'
+frame()
+assert(not saveMacro().JugId)
+print('Call Beast search, controller navigation, Show all and binding persistence passed.')

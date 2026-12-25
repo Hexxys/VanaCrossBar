@@ -1,4 +1,6 @@
 local Updater = {};
+local Beast = require('callbeast');
+local Adaptive = require('adaptive');
 
 local inventory            = require('state.inventory');
 local player               = require('state.player');
@@ -137,6 +139,8 @@ local function GetRecastTimer(timerId)
     return 0;
 end
 
+Updater.GetRecastTimer = GetRecastTimer;
+
 local function RecastToString(timer)
     if (timer >= 216000) then
         local h = math.floor(timer / (216000));
@@ -267,8 +271,13 @@ function Updater:Initialize(element, binding)
     };
     local flourish = flourishes[binding.Id];
 
-    --Custom (for use with jugs and such)
-    if (binding.CostOverride) then
+    if binding.JugId then
+        self.JugId, self.Jug, self.Context = binding.JugId, Beast.resource(binding.JugId), {};
+        self.CostFunction = function()
+            local count = Beast.count(binding.JugId);
+            return tostring(count), count > 0;
+        end
+    elseif (binding.CostOverride) then
         self.CostFunction = ItemCost:bind2(binding.CostOverride);
 
     --Angon
@@ -293,7 +302,7 @@ function Updater:Destroy()
 
 end
 
-function Updater:Tick()
+function Updater:Tick(context)
     --RecastReady will hold number of charges for charged abilities.
     local recastReady, recastDisplay  = self.RecastFunction(self.Resource);
     local abilityAvailable            = player:KnowsAbility(self.Resource.Id);
@@ -308,6 +317,17 @@ function Updater:Tick()
     self.State.Cost = abilityCostDisplay;
     self.State.Ready = (costMet == true) and (recastReady == true);
     self.State.Recast = recastDisplay;
+    if self.JugId then
+        local valid = self.Jug and (context or Adaptive.Context(self.Context));
+        self.State.Uncertain = not valid;
+        self.State.Blocked = valid and Beast.blocked(self.Jug, context or self.Context) or nil;
+        self.State.Missing = not costMet;
+        self.State.Available = abilityAvailable and not self.State.Uncertain and not self.State.Blocked;
+        local mm = AshitaCore:GetMemoryManager();
+        local entity = valid and mm:GetEntity();
+        self.State.Ready = self.State.Ready and self.State.Available and entity ~= nil
+            and entity:GetPetTargetIndex(mm:GetParty():GetMemberTargetIndex(0)) == 0;
+    end
     self.State.Skillchain = nil;
 end
 
