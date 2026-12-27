@@ -1,4 +1,7 @@
 local Updater = {};
+local Ammo = require('petammo');
+local Pet = require('petcommands');
+local Adaptive = require('adaptive');
 
 local inventory            = require('state.inventory');
 local player               = require('state.player');
@@ -127,15 +130,15 @@ local function GetRecastTimer(timerId)
 
     for x = 1, 31 do
         local id = mmRecast:GetAbilityTimerId(x);
-        local timer = mmRecast:GetAbilityTimer(x);
-
         if (id == timerId) then
-            return timer;
+            return mmRecast:GetAbilityTimer(x), x;
         end
     end
 
     return 0;
 end
+
+Updater.GetRecastTimer = GetRecastTimer;
 
 local function RecastToString(timer)
     if (timer >= 216000) then
@@ -202,17 +205,14 @@ local function GetQuickDrawData()
     return remainingCharges, RecastToString(timeUntilNextCharge);
 end
 
-local function GetReadyData()
-    local data = GetAbilityTimerData(102);
-    if (data.Recast == 0) then
-        return 3, '';
-    end
-
-    local baseRecast = 60 * (90 + data.Modifier);
-    local chargeValue = baseRecast / 3;
-    local remainingCharges = math.floor((baseRecast - data.Recast) / chargeValue);
-    local timeUntilNextCharge = math.fmod(data.Recast, chargeValue);
-    return remainingCharges, RecastToString(timeUntilNextCharge);
+local function GetReadyData(resource)
+    local ticks, slot = GetRecastTimer(resource.RecastTimerId);
+    local modifier = slot and AshitaCore:GetMemoryManager():GetRecast():GetAbilityCalc2(slot) or 0;
+    local cost = Pet.cost(resource);
+    local count, wait = Pet.charges(ticks, modifier, cost);
+    local display = tostring(count) .. '/' .. (cost or '?');
+    if not wait then return false, '', display; end
+    return wait == 0, wait > 0 and RecastToString(math.ceil(wait / 60) * 60) or '', display;
 end
 
 function Updater:New()
@@ -227,9 +227,12 @@ function Updater:Initialize(element, binding)
     self.State         = element.State;
     
     --Set cost and recast function for charge-based abilities.
-    if (self.Resource.RecastTimerId == 102) then
+    if not self.Resource then return; end
+    self.Avatar = Pet.avatar(self.Resource);
+    self.NeedsPet = binding.ActionType == 'Pet command' or Pet.ready(self.Resource) or Pet.general(binding.Id)
+        or Pet.smnCommand(binding.Id) or Pet.pact(self.Resource);
+    if Pet.ready(self.Resource) then
         self.RecastFunction = GetReadyData;
-        self.CostFunction = ChargeCost;
     elseif (self.Resource.RecastTimerId == 195) then
         self.RecastFunction = GetQuickDrawData;
         self.CostFunction = ChargeCost;
@@ -267,9 +270,12 @@ function Updater:Initialize(element, binding)
     };
     local flourish = flourishes[binding.Id];
 
-    --Custom (for use with jugs and such)
-    if (binding.CostOverride) then
+    if binding.JugId or binding.RewardFood then
+        self.AmmoChoice, self.Context = binding.JugId or binding.RewardFood, {};
+        self.RewardFood, self.Label = binding.RewardFood, binding.Label;
+    elseif (binding.CostOverride) then
         self.CostFunction = ItemCost:bind2(binding.CostOverride);
+        if Pet.pact(self.Resource) then self.PactMP = self.Resource.ManaCost; end
 
     --Angon
     elseif (binding.Id == 682) then
@@ -293,11 +299,40 @@ function Updater:Destroy()
 
 end
 
-function Updater:Tick()
-    --RecastReady will hold number of charges for charged abilities.
-    local recastReady, recastDisplay  = self.RecastFunction(self.Resource);
-    local abilityAvailable            = player:KnowsAbility(self.Resource.Id);
-    local abilityCostDisplay, costMet = self:CostFunction(recastReady);
+function Updater:Tick(context)
+    if not self.Resource then
+        self.State.Available, self.State.Ready = false, false;
+        self.State.Cost, self.State.Recast, self.State.Skillchain = '', '', nil;
+        return;
+    end
+    local recastReady, recastDisplay, charges = self.RecastFunction(self.Resource);
+    local abilityAvailable = player:KnowsAbility(self.Resource.Id);
+    if self.NeedsPet and abilityAvailable then
+        abilityAvailable = Pet.active(self.Avatar);
+    end
+    local abilityCostDisplay, costMet;
+    if self.AmmoChoice then
+        local state = self.State;
+        local valid = context or Adaptive.Context(self.Context);
+        local item, count, blocked;
+        if valid then item, count, blocked = Ammo.resolve(self.AmmoChoice, context or self.Context); end
+        state.Uncertain = not valid or blocked == 'Unknown';
+        state.Blocked = blocked;
+        state.Missing = count == 0;
+        abilityAvailable = abilityAvailable and not state.Uncertain and not blocked;
+        abilityCostDisplay, costMet = tostring(count or 0), item ~= nil and count > 0;
+        if self.RewardFood == 'highest' then
+            state.FoodLabel = self.Label == 'Reward' and item and Ammo.byId[item.Id].label or nil;
+            state.Name = state.FoodLabel or self.Label;
+        end
+    elseif charges and not self.CostFunction then
+        abilityCostDisplay, costMet = charges, true;
+    else
+        abilityCostDisplay, costMet = self:CostFunction(recastReady);
+        if self.PactMP then
+            costMet = costMet and AshitaCore:GetMemoryManager():GetParty():GetMemberMP(0) >= self.PactMP;
+        end
+    end
     if (type(recastReady) == 'number') then
         recastReady = (recastReady > 0);
     end
@@ -307,7 +342,22 @@ function Updater:Tick()
     self.State.Available = abilityAvailable;
     self.State.Cost = abilityCostDisplay;
     self.State.Ready = (costMet == true) and (recastReady == true);
+    if self.NeedsPet and not abilityAvailable then self.State.Ready = false; end
     self.State.Recast = recastDisplay;
+    if self.AmmoChoice and self.State.Ready then
+        local mm = AshitaCore:GetMemoryManager();
+        local entity = mm:GetEntity();
+        if not abilityAvailable or not entity then
+            self.State.Ready = false;
+        else
+            local me = mm:GetParty():GetMemberTargetIndex(0);
+            if self.RewardFood then
+                self.State.Ready = (Ammo.pet(entity, me) or 0) > 0;
+            else
+                self.State.Ready = entity:GetPetTargetIndex(me) == 0;
+            end
+        end
+    end
     self.State.Skillchain = nil;
 end
 

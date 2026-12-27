@@ -84,7 +84,7 @@ local function checkSettings(s,defaults)
     end
 end
 
-local resources={Item=true,Ability=true,Spell=true,Trust=true,Weaponskill=true}
+local resources={Item=true,Ability=true,['Pet command']=true,Spell=true,Trust=true,Weaponskill=true}
 local function action(b,nested)
     assert(type(b)=='table','Invalid action.')
     local kind=b.ActionType
@@ -96,6 +96,11 @@ local function action(b,nested)
         return
     end
     assert(kind=='Command' or kind=='Macro' or kind=='Empty' or kind=='Emote' or resources[kind],'Unsupported action type.')
+    if kind=='Pet command' then
+        local Pet=require('petcommands')
+        assert(number(b.Id,0,0x600) and b.Id%1==0 and Pet.jobFor(b.Id),
+            'Invalid pet command.')
+    end
     if kind=='Emote' then assert(require('vcbemotes').index[b.Emote], 'Unknown emote.') end
     if resources[kind] then assert(number(b.Id,0,65535) and b.Id%1==0,'Invalid action ID.') end
     assert(stringValue(b.Label) and stringValue(b.Image),'Invalid label or icon.')
@@ -103,7 +108,17 @@ local function action(b,nested)
         (not b.Image:find(':') or b.Image:match('^ITEM:%d+$') or b.Image:match('^STATUS:%d+$')),
         'Use a relative icon path before transferring bindings.')
     array(b.Macro)
+    if b.JugId ~= nil then
+        local Beast = require('callbeast')
+        assert(kind=='Ability' and b.Id==Beast.ability and Beast.byId[b.JugId]
+            and #b.Macro==0 and not b.CostOverride, 'Invalid Call Beast binding.')
+    end
     for _,line in ipairs(b.Macro) do assert(stringValue(line),'Invalid macro text.') end
+    if b.RewardFood ~= nil then
+        local Ammo = require('petammo')
+        assert(kind=='Ability' and b.Id==Ammo.reward and Ammo.valid(b.Id,b.RewardFood)
+            and #b.Macro==0 and not b.CostOverride, 'Invalid Reward binding.')
+    end
     if b.CostOverride then
         array(b.CostOverride)
         for _,id in ipairs(b.CostOverride) do assert(number(id,0,65535) and id%1==0,'Invalid item cost.') end

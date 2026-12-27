@@ -31,7 +31,7 @@ function resources:GetSpellById(id)
             LevelRequired = { -1, id == 4 and 1 or -1, id == 3 and 50 or 1 } };
     end
 end
-local inv = {};
+local inv = { GetEntity=noop, GetParty=noop };
 function inv:GetEquippedItem(slot) return { Index = worn[slot] or 0 }; end
 function inv:GetContainerItem(container, index)
     if container == 8 and index == 7 then return { Id = 60000, Count = 1 }; end
@@ -577,3 +577,260 @@ frame(nil,'Bind')
 local raw=job.Default['LT:1'].Entries[1]
 assert(raw.ActionType=='Macro' and raw.Macro[1]=='/attack <t>')
 print('Command preview, palette shortcuts, raw macros and legacy editor compatibility passed.')
+
+-- A named familiar is optional and must survive an empty bag or a job change.
+local beast = require('callbeast')
+assert(beast.ability==597 and #beast.pets==27)
+assert(beast.byId[17877].search:find('ca',1,true) and not beast.byId[17865].search:find('ca',1,true))
+for _,pet in ipairs(beast.pets) do assert(beast.byId[pet.id]==pet) end
+local originalAbility = resources.GetAbilityById
+function resources:GetAbilityById(id)
+    if id==597 then return {Id=id,Targets=1,Name={'Call Beast'},RecastTimerId=104} end
+    return originalAbility(self,id)
+end
+items[17865]={Id=17865,Name={'Sng. Herb. Brth.'},Slots=8,Level=43}
+local p=package.loaded['state.player']
+local level=43
+function p:GetJobData() return {MainJob=9,MainJobLevel=level} end
+function p:KnowsAbility(id) return id==597 end
+local invState=package.loaded['state.inventory']
+function invState:GetItemData(id)
+    if id==17865 then return {Locations={{Container=8,Index=3}}} end
+end
+bag[8]={[3]={Id=17865,Count=5}}
+assert(gBindings:BindPalette('LT:5',nil))
+gui:Show(1,5)
+frame()
+assert(shown['##Familiar']=='Use equipped jug' and macroInput=='/ja "Call Beast" <me>')
+edited='/echo custom'
+frame()
+frame('##Familiar','Lullaby Melodia',nil,'lullabymelodia')
+macroInput=nil
+frame()
+assert(shown['##Familiar']=='Lullaby Melodia' and not macroInput)
+button('BindingDown');button('BindingDown');button('BindingDown');button('BindingPrevious')
+frame()
+assert(macroInput=='/echo custom' and shown['##Familiar']=='Use equipped jug')
+button('BindingNext')
+frame(nil,'Bind')
+local function readPet()
+    return assert(loadstring(output))().Palettes[1].Bindings['LT:5']
+end
+local pet=readPet()
+assert(pet.Id==597 and pet.JugId==17865 and pet.Label=='Melodia' and #pet.Macro==0 and not pet.CostOverride)
+bag[8],level={},20
+gui:Show(1,5)
+frame()
+assert(shown['##Familiar']=='Lullaby Melodia')
+frame('##Familiar','Use equipped jug')
+frame(nil,'Bind')
+assert(not readPet().JugId and readPet().Macro[1]=='/ja "Call Beast" <me>')
+gui:Show(1,5)
+frame('##Familiar','Lullaby Melodia')
+frame()
+assert(shown['##Familiar']=='Use equipped jug')
+frame(nil,nil,'Show all')
+frame('##Familiar','Lullaby Melodia',nil,'singing herbal')
+frame(nil,nil,'Show all')
+frame(nil,'Bind')
+assert(readPet().JugId==17865)
+gui:Show(1,5)
+frame('##Action Type','Macro')
+edited='/echo no jug'
+frame()
+assert(not saveMacro().JugId)
+print('Call Beast search, controller navigation, Show all and binding persistence passed.')
+
+-- Select a specific food or a policy. Existing manual Reward macros retain their text.
+local beforeReward=resources.GetAbilityById
+function resources:GetAbilityById(id)
+    if id==590 then return {Id=id,Targets=3,Name={'Reward'},RecastTimerId=103} end
+    return beforeReward(self,id)
+end
+function p:KnowsAbility(id) return id==590 or id==597 end
+level=24
+items[17017]={Id=17017,Slots=8,Name={'Pet Food Beta'},Level=24}
+items[17021]={Id=17021,Slots=8,Name={'Pet Food Zeta'},Level=72}
+bag[8]={[2]={Id=17017,Count=4},[4]={Id=17021,Count=1}}
+function invState:GetItemData(id)
+    return {Locations={{Container=8,Index=id==17017 and 2 or 4}}}
+end
+assert(gBindings:BindPalette('LT:5',nil))
+gui:Show(1,5)
+frame('##Action','Reward')
+assert(shown['##Pet food']=='Use equipped food' and macroInput=='/ja "Reward" <me>')
+edited='/echo custom reward';frame()
+frame('##Pet food','Pet Food Zeta')
+frame()
+assert(shown['##Pet food']=='Use equipped food')
+button('BindingDown');button('BindingDown');button('BindingDown');button('BindingNext')
+macroInput=nil;frame()
+assert(shown['##Pet food']=='Highest available' and not macroInput)
+button('BindingPrevious');frame()
+assert(macroInput=='/echo custom reward')
+frame('##Pet food','Highest available')
+frame(nil,'Bind')
+local auto=readPet()
+assert(auto.RewardFood=='highest' and auto.Id==590 and not auto.JugId and #auto.Macro==0)
+gui:Show(1,5);frame()
+assert(shown['##Pet food']=='Highest available')
+frame('##Pet food','Pet Food Beta',nil,'17017')
+frame(nil,'Bind')
+assert(readPet().RewardFood==17017 and readPet().Label=='Beta')
+gui:Show(1,5)
+frame(nil,nil,'Show all')
+frame('##Pet food','Pet Food Zeta',nil,'zeta')
+frame(nil,nil,'Show all');frame(nil,'Bind')
+assert(readPet().RewardFood==17021)
+gui:Show(1,5);frame()
+assert(shown['##Pet food']=='Pet Food Zeta')
+frame('##Pet food','Use equipped food');frame(nil,'Bind')
+assert(not readPet().RewardFood and readPet().Macro[1]=='/ja "Reward" <me>')
+gui:Show(1,5)
+frame('##Pet food','Highest available')
+frame(nil,nil,'Adaptive binding')
+frame(nil,'Bind')
+assert(readPet().Entries[1].RewardFood=='highest')
+gui:Show(1,5)
+frame(nil,nil,'Adaptive binding')
+frame('##Action','Call Beast')
+frame(nil,'Bind')
+assert(not readPet().RewardFood and readPet().Id==597)
+print('Reward controller navigation, stock filters, Show all and saved food modes passed.')
+
+-- Known commands, family planning and moves beyond the original jug list.
+local baseAbility=resources.GetAbilityById
+function resources:GetAbilityById(id)
+    local name=({[581]='Fight',[582]='Heel',[584]='Sic',[1201]='Lamb Chop',
+        [1204]='Sheep Song',[1206]='Bubble Curtain',[1310]='Nihility Song'})[id]
+    if not name then return baseAbility(self,id) end
+    return {Id=id,Name={name},Targets=id==581 and 32 or 3,RecastTimerId=id<584 and 101 or 102,
+        ManaCost=id==1310 and 1 or 0}
+end
+function p:KnowsAbility(id) return id==581 or id==582 or id==584 end
+gui:Show(1,5)
+frame('##Action Type','Pet command')
+assert(shown['##Job']=='Summoner')
+frame('##Job','Beastmaster')
+assert(shown['##Browse']=='Available now' and macroInput=='/pet "Fight" <t>')
+frame('##Action','Sheep Song  (2 charges)')
+assert(macroInput=='/pet "Fight" <t>')
+frame('##Action','Sic')
+assert(macroInput=='/pet "Sic" <me>')
+frame('##Browse','Sheep')
+assert(macroInput=='/pet "Lamb Chop" <me>')
+frame('##Action','Bubble Curtain  (3 charges)')
+assert(macroInput=='/pet "Lamb Chop" <me>')
+frame('##Action','Sheep Song  (2 charges)',nil,'1204')
+assert(macroInput=='/pet "Sheep Song" <me>')
+edited='/echo customized';frame()
+frame(nil,'Bind')
+local savedMove=readPet()
+assert(savedMove.Id==1204 and savedMove.ActionType=='Pet command' and savedMove.Label=='Sheep Song')
+gui:Show(1,5);frame()
+assert(shown['##Browse']=='Sheep' and macroInput=='/echo customized')
+frame('##Browse','All families')
+assert(macroInput=='/echo customized')
+frame('##Browse','Sheep')
+assert(macroInput=='/echo customized')
+button('BindingDown');button('BindingDown');button('BindingDown');button('BindingDown')
+button('BindingPrevious');frame()
+assert(macroInput=='/pet "Lamb Chop" <me>')
+button('BindingNext');frame()
+assert(macroInput=='/pet "Sheep Song" <me>')
+frame('##Browse','All families')
+frame('##Action','Nihility Song  (1 charge)',nil,'nihility')
+assert(macroInput=='/pet "Nihility Song" <me>')
+gSettings.DefaultSelectTarget=true
+frame('##Action','Fight')
+assert(macroInput=='/pet "Fight" <stnpc>')
+frame(nil,'Bind')
+assert(readPet().Id==581)
+print('Pet command browsing, charge labels, custom macros, controller, targets and saving passed.')
+
+-- Summoner and Beastmaster share one editor, including live and draft palettes.
+do
+    local prior=resources.GetAbilityById
+    local active='Garuda'
+    local entries={
+        [600]={'Assault',170,32,0},[601]={'Retreat',171,1,0},[602]={'Release',172,1,0},
+        [1024]={'Healing Ruby',174,5,6},[1107]={'Hastega',174,1,129},
+        [1110]={'Predator Claws',173,32,164},[1123]={'Sleepga',174,32,54},
+        [1285]={'Pacifying Ruby',174,5,83},[1292]={'Regal Gash',173,32,118},
+        [1482]={'Hysteric Assault',173,32,222},
+    }
+    function resources:GetAbilityById(id)
+        local r=entries[id]
+        if r then return {Id=id,Name={r[1]},RecastTimerId=r[2],Targets=r[3],ManaCost=r[4]} end
+        return prior(self,id)
+    end
+    function inv:GetEntity() return self end
+    function inv:GetParty() return self end
+    function inv:GetMemberTargetIndex() return 1 end
+    function inv:GetPetTargetIndex() return active and 5 or 0 end
+    function inv:GetName(i) assert(i==5);return active end
+    function inv:GetServerId() return 17 end
+    function inv:GetHPPercent() return 100 end
+    function p:KnowsAbility(id) return entries[id]~=nil or id==581 end
+    gSettings.DefaultSelectTarget=false
+    local P=require('palettes')
+    local _,selection,live=gBindings:Current()
+    local rule=P.rule('Avatar','Garuda',selection.active)
+    live.Switching.Rules={rule}
+    gui:Show(1,5);frame()
+    assert(shown['##Job']=='Beastmaster' and macroInput=='/pet "Fight" <stnpc>')
+    frame('##Job','Summoner')
+    assert(shown['##Browse']=='Garuda' and macroInput=='/pet "Predator Claws" <t>')
+    frame('##Action','Hastega  (129 MP)',nil,'haste')
+    assert(macroInput=='/pet "Hastega" <me>')
+    frame('##Action','Sleepga  (54 MP)')
+    assert(macroInput=='/pet "Hastega" <me>')
+    frame('##Browse','All avatars')
+    frame('##Action','Sleepga  (54 MP)')
+    assert(macroInput=='/pet "Sleepga" <t>')
+    frame(nil,'Bind')
+    assert(readPet().Id==1123 and readPet().ActionType=='Pet command')
+    gui:Show(1,5);frame()
+    assert(shown['##Job']=='Summoner' and shown['##Browse']=='Shiva')
+    frame('##Browse','Available now')
+    frame('##Action','Sleepga  (54 MP)')
+    assert(macroInput=='/pet "Assault" <t>')
+    frame('##Action','Release')
+    assert(macroInput=='/pet "Release" <me>')
+    frame('##Action','Retreat')
+    assert(macroInput=='/pet "Retreat" <me>')
+    gSettings.DefaultSelectTarget=true
+    frame('##Action','Predator Claws  (164 MP)')
+    assert(macroInput=='/pet "Predator Claws" <stnpc>')
+    frame('##Browse','Carbuncle')
+    assert(macroInput=='/pet "Healing Ruby" <stpc>')
+    frame('##Action','Pacifying Ruby  (83 MP)')
+    assert(macroInput=='/pet "Pacifying Ruby" <stpc>')
+    frame('##Browse','Cait Sith')
+    assert(macroInput=='/pet "Regal Gash" <stnpc>')
+    frame('##Browse','Siren')
+    assert(macroInput=='/pet "Hysteric Assault" <stnpc>')
+    frame(nil,'Cancel')
+    assert(gBindings:BindPalette('LT:5',nil))
+    active=nil
+    gui:Show(1,5);frame('##Action Type','Pet command')
+    assert(shown['##Browse']=='Garuda' and shown['##Job']=='Summoner')
+    frame(nil,'Cancel')
+    local function draft(abbr,rules)
+        local d=P.empty()
+        gui:EditPalette(1,1,Slot.new(d,d.Palettes[1],{},'LT:1'),abbr..' / Base',noop,d.Palettes,
+            {abbr=abbr,rules=rules,page='Base'})
+        frame('##Action Type','Pet command')
+    end
+    draft('BST',{{Target='Base',Any=true,Conditions={
+        {Field='Avatar',Op='is',Value='SheepFamiliar'},{Field='Avatar',Op='is',Value='Lullaby Melodia'}}}})
+    assert(shown['##Job']=='Beastmaster' and shown['##Browse']=='Sheep')
+    button('BindingDown');button('BindingDown');button('BindingNext');frame()
+    assert(shown['##Job']=='Summoner' and shown['##Browse']=='Available now')
+    frame(nil,'Cancel')
+    draft('SMN',{P.rule('Avatar','Shiva','Base')})
+    assert(shown['##Job']=='Summoner' and shown['##Browse']=='Shiva')
+    assert(macroInput=='/pet "Sleepga" <stnpc>')
+    frame(nil,'Cancel')
+    print('Summoner commands, targeting, saved selections, live and draft palette defaults passed.')
+end

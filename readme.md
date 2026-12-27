@@ -8,6 +8,28 @@ A controller crossbar for Ashita v4 with adaptive action priorities, multi-tap t
 
 VanaCrossBar is an independently maintained continuation of [tCrossBar](https://github.com/ThornyFFXI/tCrossBar), created by **ThornyFFXI**. Thorny developed the original controller interface, macro system and rendering engine. **Hexxys** maintains VanaCrossBar and its extensions. The [previous Hexxys fork](https://github.com/Hexxys/tCrossBar) remains available at v2.23.0.
 
+## What's new in 3.5.0
+
+- **Bind Summoner commands and Blood Pacts.** Open **Pet command > Summoner** for Assault, Retreat, Release and separate Rage and Ward lists. Browse by avatar, pick **Available now** for your current avatar and ability list, or use **All avatars** to plan ahead.
+- **Start with the right pet.** New Pet command bindings use the job being edited. If the enabled rules for a palette identify one avatar or Beastmaster family, **Browse** starts there. You can change either dropdown. Reopening a saved binding keeps its original action and macro.
+
+- **Switch palettes by familiar or family.** In **Switching > Add from preset**, choose **Match active familiar** for individual pets or **Match familiar family** to share a palette. The presets cover the 27 Call Beast familiars in 14 groups. Hover over a family's help marker to see its members. Map only the rows you need, choose **Add to list**, then **Save job**.
+- **Bind Beastmaster commands.** Choose **Pet command > Beastmaster** for Fight, Heel, Stay, Leave, Sic and individual [Ready moves](https://ffxi.gamerescape.com/wiki/Ready). **Available now** uses the character's ability list. Choose a family to plan ahead or **All families** to include client moves outside the jug catalog. Search by name or Ashita ability ID. Family lists can include moves specific to other pets or game versions.
+- **See when each move is usable.** **Cost** shows charges held / needed. At 1/2, **Fade** dims the icon and **Recast** counts down until the second charge. A one-charge move can already light up. Sic uses a regular cooldown. These indicators also work on existing Ability bindings. A custom item cost overrides the charge text.
+
+- **Choose pet food for Reward.** Open **Ability > Reward > Pet food**. **Use equipped food** keeps the ordinary editable macro and leaves Ammo alone. **Highest available** checks your current level, inventory and wardrobes each time you press the button. Choose a named biscuit to use only that tier. **Show all** includes tiers you do not own or cannot equip yet.
+- **See what you will spend.** With **Highest available**, the default Reward label displays the chosen tier, such as **Beta**. Enter a different label to keep it fixed. **Cost** shows stock for that tier and **Recast** tracks Reward. The picker previews the choice even before you bind it.
+
+- **Call a familiar by name.** In **My palettes** or Bind Mode, select **Ability** > **Call Beast**. Open **Familiar** and search by pet, jug name or item ID. The picker starts with jugs you have and can equip. Check **Show all** to plan ahead across the 27 listed familiars.
+- **One press equips and calls.** For example, choosing **Lullaby Melodia** equips Singing Herbal Broth in Ammo, checks the slot, then uses Call Beast. If that jug is already equipped, the call goes straight through. The HUD label defaults to **Melodia** and can be edited. Enable **Cost** to see remaining jugs and **Recast** for the shared ability timer.
+- **Keep your existing macro.** The default **Use equipped jug** leaves your manual Call Beast binding unchanged. Selecting a named familiar replaces the macro with a preview and sets the cost automatically. Switch back before saving to recover your manual draft. Use v3.5.0 or newer when transferring named familiar bindings.
+
+For **Highest available** and specific biscuits, VanaCrossBar checks for a live pet and equips the chosen food only if needed. It confirms the exact item before using Reward. If your pet changes or the swap fails, the action stops. Your next press checks stock and level sync again. The selection covers [Reward biscuits](https://ffxi.gamerescape.com/wiki/Reward) from Alpha through Theta, subject to your client's equipment requirements. Use v3.5.0 or newer to transfer these bindings.
+
+A named call stops if the jug is missing, another pet is active, the ability is unavailable, or the swap cannot be confirmed within two seconds. It never dismisses your pet, retries the call or restores previous ammo. With **Adaptive binding**, you can explicitly list alternative familiars in priority order. The missing item and level rules apply before activation. A failed swap never triggers another row.
+
+[Call Beast mechanics](https://ffxi.gamerescape.com/wiki/Call_Beast) and [familiar and jug pairings](https://ffxi.gamerescape.com/wiki/Category:Familiars) are general FFXI references. Availability varies by server. Check your server's addon rules before use.
+
 ## What's new in 3.4.0
 
 - **Write your own macro.** Choose **Macro** for a blank editor. VanaCrossBar runs each line as written, including a literal `/attack`. Standard macro waits still work.
@@ -81,6 +103,14 @@ Before replacing the profile, VanaCrossBar saves the original character folder u
 4. Choose **Add to list**, then **Test**. Toggle **Simulate** and try Pet present with Garuda, another avatar, and no pet. Inspect the resulting bindings. Turn off Simulate to see live conditions again.
 5. Return to **Switching**, review the rule order and **Save job**. Close the editor. Summon and release an avatar. Use `/vcb why` to inspect the live decision.
 
+### Binding Blood Pacts
+
+On a palette mapped to Garuda, choose an empty button and set **Action Type** to **Pet command**. Check that **Job** shows Summoner and **Browse** shows Garuda. Under **Action**, search by name or Ashita ability ID. Choose **Predator Claws** to attack your current target or **Hastega** to buff the group. Save the binding and then choose **Save job**.
+
+VanaCrossBar generates an editable /pet macro from the action's target flags. Offensive Wards such as Sleepga target enemies. Party buffs use &lt;me&gt;. Single-target moves such as Healing Ruby use the current target. **Default To &lt;st&gt;** opens an NPC cursor for enemies and a player cursor for single-target support.
+
+Enable **Cost** for MP, **Recast** for the shared Rage or Ward timer, **Fade** for insufficient MP or cooldown, and **Cross** for unavailable actions. The HUD checks the active avatar and the client's ability list. Browsing a specific avatar can show moves unavailable at your current level or on your server. Saved Ability macros still run as written.
+
 ## Working with palettes
 
 **Current job** and **Active palette** tell you which bindings you are using in game. **Job to edit** controls which settings you see. Selecting a palette under **My palettes** lets you inspect or edit it. To switch your crossbar to that palette, choose **Use now**. This is available on your current job after you save or discard any edits.
@@ -151,6 +181,12 @@ Choose **Command** in the binding editor and search for a palette name or shortc
 
 ## Making Macros
 To open the binding interface, simply hold both combo keys and both palette swap keys until a small imgui window pops up.  The default configuration for any controller will have these as L1+L2+R1+R2.  Afterward, you can press any macro combination to create a macro for it.  The macro interface itself requires mouse and keyboard for full customization, but has basic controller support.  To use it with a controller, you can navigate between Scope, Action Type, and Action with dpad up/down.  You can change any of these with dpad left/right, and holding the button down will cycle more rapidly.  Pressing your gamepad's confirm button will bind the macro, and your cancel button will return you to the binding interface to select a different macro.  The top button in your 4 button grouping swaps tabs, but controller cannot modify any settings in the appearance tab directly.
+
+### Beastmaster example
+
+Map **Sheep** to a palette and bind **Pet command > Browse > Sheep > Sheep Song** there. In **Test**, enable **Simulate** and set **Pet present** to **Yes**. Both **Sheep Familiar** and **Lullaby Melodia** should select it. If Melodia needs her own palette, put her individual rule above Sheep. The first matching rule wins. The generated rules compare pet names, so use a custom **Pet name** rule for unlisted pets.
+
+Fight uses your target or opens an NPC targeting cursor with **Default To &lt;st&gt;**. Ready commands use your pet's target where applicable. You can edit the generated macro. For adaptive bindings, enable **On cooldown** to skip a move until it has enough charges. Availability follows the client without a fixed unlock level. Charge costs use client data first, with standard values for older moves if missing. An unknown cost displays a question mark. Use v3.5.0 or newer to transfer Pet command bindings.
 
 ### Command or Macro
 
