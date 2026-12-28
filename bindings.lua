@@ -51,6 +51,9 @@ local function WriteBinding(writer, depth, hotkey, binding)
     if T{'Ability', 'Pet command', 'Item', 'Spell', 'Trust', 'Weaponskill'}:contains(binding.ActionType) then
         writer:write(string.format('%sId                      = %u,\n', pad2, binding.Id));
     end
+    if binding.ActionType == 'Outfit' then
+        writer:write(string.format('%sOutfit                  = %q,\n', pad2, binding.Outfit));
+    end
     if binding.ActionType == 'Emote' then
         writer:write(string.format('%sEmote                   = %q,\n', pad2, binding.Emote));
     end

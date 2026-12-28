@@ -10,6 +10,7 @@ local updaters = {
     ['Pet command'] = require('updaters.ability'),
     ['Command']     = require('updaters.command'),
     ['Macro']       = require('updaters.command'),
+    ['Outfit']      = require('updaters.command'),
     ['Emote']       = require('updaters.command'),
     ['Empty']       = require('updaters.empty'),
     ['Item']        = require('updaters.item'),
@@ -93,6 +94,7 @@ function Element:Activate()
     if self.Adaptive then selected = self.Adaptive:Select(true); end
     if selected then
         self.Activation = os.clock();
+        if selected.ActionType == 'Outfit' then return require('wardrobe').use(selected.Outfit); end
         local macroContainer = T{};
         if selected.JugId or selected.RewardFood then
             if selected.ActionType ~= 'Ability' then return; end

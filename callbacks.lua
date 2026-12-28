@@ -92,8 +92,11 @@ local function ShouldHide()
     return false;
 end
 
+local Wardrobe = require('wardrobe');
+ashita.events.register('plugin_event', 'vcb_outfits', Wardrobe.receive);
 local mouseDown
 ashita.events.register('d3d_present', 'd3d_present_cb', function ()
+    Wardrobe.tick();
     player:UpdateBLUSpells();
     gController:Tick();    
     if gBindings.Tick then

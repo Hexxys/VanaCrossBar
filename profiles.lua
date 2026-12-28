@@ -95,7 +95,7 @@ local function action(b,nested)
         for _,child in ipairs(b.Entries) do action(child,true) end
         return
     end
-    assert(kind=='Command' or kind=='Macro' or kind=='Empty' or kind=='Emote' or resources[kind],'Unsupported action type.')
+    assert(kind=='Command' or kind=='Macro' or kind=='Empty' or kind=='Emote' or kind=='Outfit' or resources[kind],'Unsupported action type.')
     if kind=='Pet command' then
         local Pet=require('petcommands')
         assert(number(b.Id,0,0x600) and b.Id%1==0 and Pet.jobFor(b.Id),
@@ -108,6 +108,10 @@ local function action(b,nested)
         (not b.Image:find(':') or b.Image:match('^ITEM:%d+$') or b.Image:match('^STATUS:%d+$')),
         'Use a relative icon path before transferring bindings.')
     array(b.Macro)
+    if kind=='Outfit' or b.Outfit~=nil then
+        assert(kind=='Outfit' and require('wardrobe').valid(b.Outfit) and #b.Macro==0
+            and not b.CostOverride and not b.EquipFirst,'Invalid outfit binding.')
+    end
     if b.JugId ~= nil then
         local Beast = require('callbeast')
         assert(kind=='Ability' and b.Id==Beast.ability and Beast.byId[b.JugId]

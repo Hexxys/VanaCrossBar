@@ -8,6 +8,14 @@ A controller crossbar for Ashita v4 with adaptive action priorities, multi-tap t
 
 VanaCrossBar is an independently maintained continuation of [tCrossBar](https://github.com/ThornyFFXI/tCrossBar), created by **ThornyFFXI**. Thorny developed the original controller interface, macro system and rendering engine. **Hexxys** maintains VanaCrossBar and its extensions. The [previous Hexxys fork](https://github.com/Hexxys/tCrossBar) remains available at v2.23.0.
 
+## What's new in 3.6.0 (in development)
+
+**Outfit** connects to the optional VanaWardrobe addon through its local v1 interface. Load both addons and save an outfit in VanaWardrobe. In a binding, choose **Action Type > Outfit**, then choose the saved look. **Clear style** and **Restore previous look** are available from the same picker. Use **Refresh outfits** after editing your library.
+
+The binding tracks a stable outfit ID. Renaming the outfit preserves the binding and your chosen button label. A deleted or missing look produces a message. If VanaWardrobe is unavailable or incompatible, no command is substituted. Outfit actions apply appearance only. In adaptive lists they match any job, so place them last as a general fallback.
+
+Transfer the outfit library separately from the VanaCrossBar profile. Use VanaCrossBar 3.6.0 or newer on both characters for profiles containing Outfit actions.
+
 ## What's new in 3.5.0
 
 - **Bind Summoner commands and Blood Pacts.** Open **Pet command > Summoner** for Assault, Retreat, Release and separate Rage and Ward lists. Browse by avatar, pick **Available now** for your current avatar and ability list, or use **All avatars** to plan ahead.

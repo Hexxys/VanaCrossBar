@@ -7,6 +7,7 @@ local imgui = require('imgui');
 local Adaptive = require('adaptive');
 local Families = require('spellfamilies');
 local Catalog = require('bindcatalog');
+local Wardrobe = require('wardrobe');
 local Emotes = require('vcbemotes');
 local Commands = require('commandactions');
 local EquipFirst = require('equipfirst');
@@ -21,7 +22,7 @@ local draftEdit,slot
 local wsmap = require('resources.wsmap');
 local Setup = {};
 local Update = {};
-local ActionTypes = T{ 'Ability', 'Command', 'Emote', 'Empty', 'Item', 'Macro', 'Spell', 'Trust', 'Weaponskill', 'Pet command' };
+local ActionTypes = T{ 'Ability', 'Command', 'Emote', 'Empty', 'Item', 'Macro', 'Spell', 'Trust', 'Weaponskill', 'Pet command', 'Outfit' };
 local TypeIndex = {};
 for i,kind in ipairs(ActionTypes) do TypeIndex[kind] = i; end
 
@@ -62,8 +63,8 @@ local function ComboBox(displayName, varName, color)
         if varName == 'Action' and state.Search then
             imgui.SetNextItemWidth(-1);
             local kind = state.Combos.Type[state.Indices.Type];
-            local byName = commandPicker or kind == 'Emote';
-            local hint = byName and 'Name or /command' or 'Filter by name or ID';
+            local byName = commandPicker or kind == 'Emote' or kind == 'Outfit';
+            local hint = kind == 'Outfit' and 'Filter outfits' or byName and 'Name or /command' or 'Filter by name or ID';
             imgui.InputTextWithHint('##FilterAction', hint, state.Search, 96, 0);
             local query = state.Search[1]:lower();
             if query ~= '' then
@@ -195,6 +196,57 @@ local function CommandPreview()
     end
     imgui.Separator();
     imgui.TextDisabled('For custom lines, choose Macro.');
+end
+
+Setup.Outfit = function(skipUpdate, binding)
+    state.OutfitRequest = Wardrobe.list();
+    state.OutfitId = binding and binding.Outfit;
+    state.ActionResources, state.Combos.Action, state.Indices.Action = {}, {}, 0;
+    state.Search, state.LastQuery, state.Matches = { '' }, nil, nil;
+    state.CostOverride, state.MacroText = nil, nil;
+    if not skipUpdate then Update.Empty(); end
+end
+
+Update.Outfit = function(index)
+    local row = state.ActionResources[index];
+    state.OutfitId, state.MacroLabel = row.uid, { row.label };
+    state.MacroText, state.MacroImage, state.CostOverride = nil, { 'misc/command.png' }, nil;
+    UpdateMacroImage();
+end
+
+local function OutfitPicker()
+    local r = state.OutfitRequest;
+    if r.done and not r.error and not r.built then
+        r.built = true;
+        local rows = r.rows;
+        rows[#rows+1] = { uid='restore', label='Restore previous look', search='restore previous look' };
+        rows[#rows+1] = { uid='clear', label='Clear style', search='clear style' };
+        state.ActionResources = rows;
+        for i,row in ipairs(rows) do
+            state.Combos.Action[i] = i <= #rows-2 and ('Apply / '..row.label) or row.label;
+            if row.uid == state.OutfitId then state.Indices.Action = i; end
+        end
+        if not state.OutfitId and #rows > 2 then
+            state.Indices.Action = 1;
+            Update.Outfit(1);
+        end
+    end
+    if not r.done then
+        imgui.TextDisabled('Reading VanaWardrobe...');
+    elseif r.error then
+        imgui.TextWrapped(r.error);
+    else
+        ComboBox('Outfit', 'Action', state.SelectedIndex == 3 and activeHeader or header);
+        if state.Indices.Action == 0 then
+            imgui.TextWrapped(state.OutfitId and 'Missing on this character. Choose another look.'
+                or 'Save an outfit in VanaWardrobe or select a style control.');
+        else
+            imgui.TextDisabled('Appearance only. Tracks renames.');
+        end
+    end
+    if r.done and imgui.Button('Refresh outfits') then
+        Setup.Outfit(true, { Outfit=state.OutfitId });
+    end
 end
 
 Setup.Emote = function(skipUpdate, binding)
@@ -573,6 +625,7 @@ end
 local function GetBindResource()
     local type = state.Combos.Type[state.Indices.Type];
     if type == 'Macro' then return state.MacroText[1]:find('%S') and true or nil; end
+    if type == 'Outfit' then return state.ActionResources[state.Indices.Action]; end
     if type == 'Emote' then
         local macro = state.MacroText[1];
         local first = macro:match('^[^\r\n]*');
@@ -595,6 +648,7 @@ local function ReadEntry()
     if T{'Ability', 'Pet command', 'Item', 'Spell', 'Trust', 'Weaponskill'}:contains(binding.ActionType) then
         binding.Id = Catalog.Id(binding.ActionType, bindResource);
     end
+    if binding.ActionType == 'Outfit' then binding.Outfit = bindResource.uid; end
     if binding.ActionType == 'Emote' then binding.Emote = bindResource.command; end
     if binding.ActionType == 'Item' and state.EquipFirst and EquipFirst.Supports(bindResource) then
         binding.EquipFirst = true;
@@ -635,7 +689,7 @@ local function ReadEntry()
         binding.Label = state.MacroLabel[1];
     end
     -- A managed summon must never degrade to an unguarded /ja on older versions.
-    if binding.JugId or binding.RewardFood or (state.MacroText == nil) then
+    if binding.Outfit or binding.JugId or binding.RewardFood or (state.MacroText == nil) then
         binding.Macro = T{};
     else
         binding.Macro = T{};
@@ -664,7 +718,7 @@ local function AttemptBind()
     if stack then
         stack.entries[stack.index] = binding or false;
         for i,entry in ipairs(stack.entries) do
-            if not entry or not entry.Macro or (#entry.Macro == 0 and not entry.JugId and not entry.RewardFood) then
+            if not entry or not entry.Macro or (#entry.Macro == 0 and not entry.JugId and not entry.RewardFood and not entry.Outfit) then
                 stack.error = 'Choose an action and macro for row ' .. i .. '.';
                 stack.invalidRow = i;
                 return false;
@@ -1177,6 +1231,8 @@ function exposed:Render()
                     if kind == 'Command' then
                         ComboBox('Command', 'Action', state.SelectedIndex == 3 and activeHeader or header);
                         CommandPreview();
+                    elseif kind == 'Outfit' then
+                        OutfitPicker();
                     elseif kind == 'Pet command' then
                         PetCommandPicker();
                     elseif #state.Combos.Action > 0 then
@@ -1209,7 +1265,7 @@ function exposed:Render()
                         imgui.ShowHelp('Equip a ready copy first, then press again after the equip delay to run the macro. For charged items, Cost shows the selected copy\'s remaining charges.');
                     end
                     if state.Pets then PetPicker(); end
-                    if kind ~= 'Command' and not state.PetChoice then
+                    if kind ~= 'Command' and kind ~= 'Outfit' and not state.PetChoice then
                         imgui.TextColored(header, 'Macro');
                         if kind == 'Macro' then
                             imgui.TextDisabled('One command per line.');
@@ -1324,8 +1380,8 @@ function exposed:Render()
             local stack = state.Stack;
             if stack then
                 imgui.Separator();
-                if stack.invalidRow == stack.index and GetBindResource() and state.MacroText
-                    and state.MacroText[1]:find('%S') then
+                if stack.invalidRow == stack.index and GetBindResource() and
+                    (state.EditorKind == 'Outfit' or state.MacroText and state.MacroText[1]:find('%S')) then
                     stack.error, stack.invalidRow = nil, nil;
                 end
                 if stack.error then

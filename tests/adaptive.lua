@@ -469,6 +469,18 @@ do
     mp=128;check('Hastega',false);assert(double.State.Cost=='2')
     print('Avatar changes, MP thresholds, independent Rage and Ward timers and adaptive choices passed.')
 end
+do
+    local w=require('wardrobe')
+    local called
+    w.use=function(uid) called=uid end
+    local o=action('Outfit',nil,'Travel')
+    o.Outfit,o.Macro='w100-2',{}
+    bind(o);check('Travel',true);press(nil)
+    assert(called=='w100-2')
+    called=nil
+    bind(stack(o,cmd));check('Travel',true);press(nil)
+    assert(called=='w100-2')
+end
 bind(nil);double:RenderIcon(sprite);press(nil)
 single:Destroy();double:Destroy()
 print('Adaptive levels, costs, recasts, subjobs, inventory, buffs, actions and cross-display activation passed.')
