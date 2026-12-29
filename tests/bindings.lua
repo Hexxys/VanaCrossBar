@@ -409,6 +409,39 @@ assert(wave.Macro[1]=='/wave' and wave.Macro[2]=='/echo hi')
 gui:Show(1,7)
 frame('##Action','Job - COR (Corsair)',nil,'corsair')
 assert(saveEmote().Macro[1]=='/jobemote COR')
+-- The real picker waits for the optional addon, persists an opaque key,
+-- and never silently replaces a lost reference with the first outfit.
+do
+    local client=require('wardrobe')
+    local wire=require('vwwire')
+    local old=wire.send
+    local request
+    wire.send=function(_,id,verb) assert(verb=='list'); request=id; return true end
+    local function reply(data)
+        local raw=request..'\nlist\n'..data
+        client.receive({name=wire.reply,data=raw,size=#raw})
+        frame()
+    end
+    gui:Show(1,7)
+    frame('##Action Type','Outfit')
+    frame(nil,'Bind')
+    assert(gui:GetActive())
+    reply('w100-1 Town\nw100-2 Travel')
+    frame('##Outfit','Apply / Travel',nil,'travel')
+    local b=saveEmote()
+    assert(b.ActionType=='Outfit' and b.Outfit=='w100-2' and b.Label=='Travel' and #b.Macro==0)
+    gui:Show(1,7)
+    reply('w100-2 Renamed')
+    assert(saveEmote().Outfit=='w100-2')
+    gui:Show(1,7)
+    reply('w100-1 Town')
+    frame(nil,'Bind')
+    assert(gui:GetActive())
+    frame('##Outfit','Clear style')
+    assert(saveEmote().Outfit=='clear')
+    assert(gBindings:BindPalette('LT:7',wave))
+    wire.send=old
+end
 -- Controller-only navigation from Ability to Emote, then from Wave to Welcome.
 local function button(key)
     gui:HandleButton(key,true)
